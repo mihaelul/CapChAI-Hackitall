@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "shieldEnabled": {
+      "title": "Shield enabled",
+      "description": "Forces the human check on or off. When set, the popup toggle is locked.",
+      "type": "boolean"
+    },
+    "apiBase": {
+      "title": "Verification server",
+      "description": "Base URL of the Bucla 2080 server. When set, the popup field is locked.",
+      "type": "string"
+    },
+    "lockSettings": {
+      "title": "Lock lockout controls",
+      "description": "When true, the popup cannot clear site lockouts.",
+      "type": "boolean"
+    }
+  }
+}

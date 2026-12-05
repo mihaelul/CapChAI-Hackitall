@@ -10,8 +10,17 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-function getApiBase() {
+function getManaged(keys) {
   return new Promise((resolve) => {
+    if (!chrome.storage.managed) return resolve({});
+    chrome.storage.managed.get(keys, (data) => resolve(chrome.runtime.lastError ? {} : data || {}));
+  });
+}
+
+function getApiBase() {
+  return new Promise(async (resolve) => {
+    const managed = await getManaged(['apiBase']);
+    if (typeof managed.apiBase === 'string' && managed.apiBase.trim()) return resolve(managed.apiBase.trim().replace(/\/+$/, ''));
     chrome.storage.local.get(['apiBase'], (data) => {
       const raw = (data.apiBase || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
       resolve(raw || DEFAULT_API_BASE);
@@ -138,7 +147,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'CLEAR_LOCKOUTS') {
-    clearAllLockouts().then(() => sendResponse({ ok: true }));
+    getManaged(['lockSettings']).then((managed) => {
+      if (managed.lockSettings === true) return sendResponse({ ok: false, error: 'managed' });
+      clearAllLockouts().then(() => sendResponse({ ok: true }));
+    });
     return true;
   }
 

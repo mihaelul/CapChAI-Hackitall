@@ -31,6 +31,27 @@ inputApi.addEventListener('change', () => {
   chrome.storage.local.set({ apiBase: val });
 });
 
+if (chrome.storage.managed) {
+  chrome.storage.managed.get(['shieldEnabled', 'apiBase', 'lockSettings'], (managed) => {
+    if (chrome.runtime.lastError || !managed) return;
+    if (typeof managed.shieldEnabled === 'boolean') {
+      toggleShield.checked = managed.shieldEnabled;
+      toggleShield.disabled = true;
+      toggleShield.title = 'Set by your administrator';
+    }
+    if (typeof managed.apiBase === 'string' && managed.apiBase) {
+      inputApi.value = managed.apiBase;
+      inputApi.disabled = true;
+      inputApi.title = 'Set by your administrator';
+    }
+    if (managed.lockSettings === true) {
+      const button = document.getElementById('btn-clear-lockouts');
+      button.disabled = true;
+      button.title = 'Set by your administrator';
+    }
+  });
+}
+
 document.getElementById('btn-open-portal').addEventListener('click', () => {
   chrome.tabs.create({ url: chrome.runtime.getURL('demo.html') });
   window.close();

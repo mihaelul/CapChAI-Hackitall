@@ -4,6 +4,10 @@ const VERDICT_DISPLAY_MS = 6000;
 const LOCKOUT_NOTICE_MS = 4000;
 const MAX_FAILURES = 3;
 const SITE_HOST = new URLSearchParams(location.search).get('host') || 'unknown';
+const PARENT_ORIGIN = (() => {
+  const origin = new URLSearchParams(location.search).get('origin');
+  return origin && /^https?:\/\//.test(origin) ? origin : '*';
+})();
 
 let player = null;
 let currentChallenge = null;
@@ -13,13 +17,13 @@ let currentMode = 'standard';
 let preferredVisualMode = 'standard';
 let finished = false;
 
-function notifyParent(type) {
+function notifyParent(type, extra = {}) {
   if (player) {
     player.destroy();
     player = null;
   }
   cleanupAudio();
-  window.parent.postMessage({ source: 'bucla-gate', type }, '*');
+  window.parent.postMessage({ source: 'bucla-gate', type, ...extra }, PARENT_ORIGIN);
 }
 
 async function getFailures() {
@@ -87,10 +91,11 @@ function updateModeUI() {
   document.getElementById('bm-mode-accessible').classList.toggle('bm-hidden', isAcc);
   document.getElementById('bm-visual-panel').classList.toggle('bm-hidden', isAud);
   document.getElementById('bm-audio-panel').classList.toggle('bm-hidden', !isAud);
+  document.getElementById('bm-zone-grid').classList.toggle('bm-hidden', !isAcc);
 
   const texts = {
     standard: ['Follow the circle', "There's a circle hiding in the noise. You'll only spot it while it moves. Keep your cursor on it, and when it jumps, go after it."],
-    accessible: ['Tap SPACE when it jumps', "There's a circle hiding in the noise. Each time it jumps somewhere new, press the space bar. No mouse needed."],
+    accessible: ['Press the square it jumps to', "There's a circle hiding in the noise. Each time it jumps somewhere new, press the number (1-9) of the square it landed in. No mouse needed."],
     audio: ['Have a listen', 'Play the recording and type the word you hear. Replay it as many times as you like.'],
   }[currentMode];
   document.getElementById('bm-step-title').textContent = texts[0];
@@ -188,6 +193,7 @@ async function fetchNewChallenge() {
     },
     onComplete: async (payload) => {
       setTimer('Checking…');
+      payload.context = { host: SITE_HOST, action: 'form_submit' };
       const verifyResp = await chrome.runtime.sendMessage({
         type: 'LOOP_VERIFY',
         payload,
@@ -246,6 +252,7 @@ async function handleAudioSubmit() {
       score: verifyResp.data.score ?? (ok ? 95 : 10),
       reasons: verifyResp.data.reasons || [],
       curve: [],
+      token: verifyResp.data.token,
     });
   } else {
     showVerdict({
@@ -257,7 +264,7 @@ async function handleAudioSubmit() {
   }
 }
 
-async function showVerdict({ verdict, score, reasons = [], curve = [] }) {
+async function showVerdict({ verdict, score, reasons = [], curve = [], token = null }) {
   if (finished) return;
   const box = document.getElementById('bm-verdict');
   box.className = `bm-verdict ${verdict}`;
@@ -292,7 +299,7 @@ async function showVerdict({ verdict, score, reasons = [], curve = [] }) {
     note.textContent = '';
     retryBar.classList.add('bm-hidden');
     await setFailures(0);
-    setTimeout(() => notifyParent('verified'), VERDICT_DISPLAY_MS);
+    setTimeout(() => notifyParent('verified', token ? { token } : {}), VERDICT_DISPLAY_MS);
     return;
   }
 

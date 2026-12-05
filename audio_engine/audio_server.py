@@ -27,6 +27,7 @@ SECRET_TRANSCRIPTS = {
 
 AUDIO_SESSIONS: dict = {}
 SESSION_TTL_SEC = 60
+OCTAVE_TIMEOUT_SEC = 30
 
 
 class AudioVerifyRequest(BaseModel):
@@ -51,7 +52,7 @@ def _call_octave_encode(input_wav: Path, output_wav: Path, key_seed: int) -> Non
         f"addpath('{BASE_DIR.as_posix()}'); "
         f"encode_audio('{input_wav.as_posix()}', '{output_wav.as_posix()}', {key_seed});"
     )
-    subprocess.run(["octave", "--quiet", "--no-gui", "--eval", eval_cmd], check=True)
+    subprocess.run(["octave", "--quiet", "--no-gui", "--eval", eval_cmd], check=True, timeout=OCTAVE_TIMEOUT_SEC)
 
 
 def _call_octave_validate(user_answer: str, expected_answer: str) -> bool:
@@ -65,6 +66,7 @@ def _call_octave_validate(user_answer: str, expected_answer: str) -> bool:
     output = subprocess.check_output(
         ["octave", "--quiet", "--no-gui", "--eval", eval_cmd],
         text=True,
+        timeout=OCTAVE_TIMEOUT_SEC,
     )
     for line in output.splitlines():
         if line.startswith("RESULT:"):

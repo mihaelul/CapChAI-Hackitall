@@ -48,6 +48,7 @@ export class LoopPlayer {
     this.lastY = 0;
     this.samples = [];
     this.keyFrames = [];
+    this.keyZones = [];
 
     this._onPointerMove = this._handlePointer.bind(this);
     this._onKeyDown = this._handleKeyDown.bind(this);
@@ -127,6 +128,13 @@ export class LoopPlayer {
 
   _handleKeyDown(e) {
     if (!this.running || this.mode !== 'accessible') return;
+    const zone = /^[1-9]$/.test(e.key) ? Number(e.key) : null;
+    if (zone) {
+      e.preventDefault();
+      this.keyFrames.push(this.currentFrame);
+      this.keyZones.push({ f: this.currentFrame, z: zone });
+      return;
+    }
     if (e.code === 'Space' || e.key === ' ') {
       e.preventDefault();
       this.keyFrames.push(this.currentFrame);
@@ -143,6 +151,7 @@ export class LoopPlayer {
     this.running = true;
     this.samples = [];
     this.keyFrames = [];
+    this.keyZones = [];
     this.currentFrame = 0;
 
     if (initialClientPos) {
@@ -173,6 +182,7 @@ export class LoopPlayer {
           mode: this.mode,
           samples: this.samples,
           key_frames: this.keyFrames,
+          key_zones: this.keyZones,
           env: {
             webdriver: Boolean(navigator.webdriver),
             touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0,

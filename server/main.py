@@ -616,3 +616,7 @@ def verify_loop(req: VerifyRequest):
     if req.mode == "accessible":
         return _evaluate_accessible(session, req.key_frames, req.env)
     return _evaluate_standard(session, req.samples, req.env)
+
+from hardening import install_hardening
+
+install_hardening(app, sys.modules[__name__])
