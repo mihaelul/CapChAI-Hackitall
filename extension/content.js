@@ -1,4 +1,6 @@
 (async () => {
+  const VERDICT_DISPLAY_MS = 6000;
+
   const { LoopPlayer, renderResponseCurve } = await import(
     chrome.runtime.getURL('loop_player.js')
   );
@@ -11,11 +13,13 @@
   let currentAudioUrl = null;
   let currentMode = 'standard';
   let pendingForm = null;
+  let preferredVisualMode = 'standard';
 
   function loadSettings() {
     return new Promise((resolve) => {
       chrome.storage.local.get(['shieldEnabled', 'preferredMode'], (data) => {
-        currentMode = data.preferredMode === 'accessible' ? 'accessible' : 'standard';
+        preferredVisualMode = data.preferredMode === 'accessible' ? 'accessible' : 'standard';
+        currentMode = preferredVisualMode;
         resolve(data.shieldEnabled !== false);
       });
     });
@@ -54,70 +58,83 @@
     shadow.innerHTML = `
       <link rel="stylesheet" href="${cssUrl}" />
       <div class="bm-backdrop">
-        <div class="bm-modal" role="dialog" aria-modal="true" aria-label="Bucla 2080 check">
-          <div class="bm-header">
-            <div>
-              <div id="bm-instr-top" class="bm-instr-small"></div>
-              <div id="bm-instr-main" class="bm-instr-big"></div>
-              <div id="bm-instr-sub" class="bm-instr-sub"></div>
+        <div class="bm-modal" role="dialog" aria-modal="true" aria-label="Quick human check">
+          <button id="bm-close" type="button" class="bm-close" title="Close" aria-label="Close">&#x2715;</button>
+
+          <div id="bm-screen-intro" class="bm-intro">
+            <svg class="bm-robot" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="#2d2a26" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="60" y1="20" x2="60" y2="32"/>
+              <circle cx="60" cy="15" r="5"/>
+              <rect x="24" y="32" width="72" height="62" rx="18"/>
+              <path d="M24 56 h-6 v18 h6"/>
+              <path d="M96 56 h6 v18 h-6"/>
+              <circle cx="46" cy="60" r="3.5"/>
+              <circle cx="74" cy="60" r="3.5"/>
+              <path d="M48 82 Q60 74 72 82"/>
+            </svg>
+            <h2 class="bm-title">Oops, you seem a little robotic today</h2>
+            <p class="bm-text">Something about this visit looked automated. It's probably nothing, so help us out with a quick check and you'll be on your way.</p>
+            <div class="bm-choices">
+              <button id="bm-choose-visual" data-testid="mode-visual" type="button" class="bm-choice">
+                <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span class="bm-choice-title">Visual check</span>
+                <span class="bm-choice-desc">Follow a moving circle</span>
+              </button>
+              <button id="bm-mode-audio" data-testid="mode-audio" type="button" class="bm-choice">
+                <svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 3-2 4-3 5.5S14 18 12.5 19.5A2.5 2.5 0 0 1 8 18"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-1.5 2-1.5 3"/></svg>
+                <span class="bm-choice-title">Audio check</span>
+                <span class="bm-choice-desc">Listen and type a word</span>
+              </button>
             </div>
-            <button id="bm-close" type="button" class="bm-close" title="Cancel">✕</button>
+            <p class="bm-small-print">Takes about 10 seconds.</p>
           </div>
 
-          <div class="bm-stage">
-            <div class="bm-canvas-wrap">
-              <canvas id="bm-canvas" data-testid="loop-canvas" class="bm-canvas"></canvas>
-              <div id="bm-start-overlay" class="bm-start-overlay">
-                <button id="bm-start-btn" data-testid="loop-start-btn" type="button" class="bm-anchor">
-                  <span class="bm-checkbox"></span>
-                  <span id="bm-start-label" class="bm-anchor-label">I'm not a robot</span>
-                  <span class="bm-anchor-brand"><span class="bm-anchor-logo">◈</span>Bucla 2080</span>
-                </button>
+          <div id="bm-screen-task" class="bm-hidden">
+            <div class="bm-topbar">
+              <button id="bm-back" type="button" class="bm-back">&larr; Back</button>
+            </div>
+            <h3 id="bm-step-title" class="bm-step-title"></h3>
+            <p id="bm-step-text" class="bm-step-text"></p>
+
+            <div id="bm-visual-panel">
+              <div class="bm-canvas-wrap">
+                <canvas id="bm-canvas" data-testid="loop-canvas" class="bm-canvas"></canvas>
+                <div id="bm-start-overlay" class="bm-start-overlay">
+                  <button id="bm-start-btn" data-testid="loop-start-btn" type="button" class="bm-button">
+                    <span id="bm-start-label">Start</span>
+                  </button>
+                </div>
+              </div>
+              <div class="bm-progress-row">
+                <div class="bm-progress-track"><div id="bm-progress" class="bm-progress-bar"></div></div>
+                <div id="bm-timer" class="bm-timer"></div>
+              </div>
+              <div class="bm-links">
+                <button id="bm-mode-accessible" data-testid="mode-accessible" type="button" class="bm-link">Use the keyboard instead</button>
+                <button id="bm-mode-standard" data-testid="mode-standard" type="button" class="bm-link">Use the mouse instead</button>
+                <button id="bm-reload" type="button" class="bm-link">Get a new one</button>
               </div>
             </div>
 
-            <div id="bm-audio-panel" style="display:none;flex-direction:column;gap:10px;padding:14px;background:rgba(15,23,42,0.75);border:1px solid #1e293b;border-radius:10px;">
-              <div style="font-size:12px;color:#cbd5e1;">Listen to the recording and type what you hear:</div>
-              <audio id="bm-audio-player" controls style="width:100%;height:36px;"></audio>
-              <input id="bm-audio-input" type="text" placeholder="What did you hear?" style="padding:9px 12px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:13px;outline:none;" />
-              <button id="bm-audio-submit" type="button" style="width:100%;padding:10px;border:none;border-radius:6px;background:#0891b2;color:#f8fafc;font-weight:600;cursor:pointer;">Submit</button>
+            <div id="bm-audio-panel" class="bm-audio-box bm-hidden">
+              <audio id="bm-audio-player" controls></audio>
+              <input id="bm-audio-input" class="bm-input" type="text" placeholder="What did you hear?" autocomplete="off" />
+              <button id="bm-audio-submit" type="button" class="bm-button">Submit</button>
             </div>
 
-            <div class="bm-progress-track"><div id="bm-progress" class="bm-progress-bar"></div></div>
             <div id="bm-hint" class="bm-hint"></div>
-          </div>
 
-          <div id="bm-verdict" data-testid="loop-verdict" class="bm-verdict bm-hidden">
-            <div class="bm-verdict-head">
-              <span id="bm-verdict-title"></span>
-              <span id="bm-verdict-score"></span>
+            <div id="bm-verdict" data-testid="loop-verdict" class="bm-verdict bm-hidden">
+              <div class="bm-verdict-head">
+                <span id="bm-verdict-title"></span>
+                <span id="bm-verdict-score"></span>
+              </div>
+              <canvas id="bm-curve" class="bm-curve-canvas bm-hidden"></canvas>
+              <ul id="bm-verdict-reasons"></ul>
+              <div id="bm-retry-bar" class="bm-retry-bar bm-hidden">
+                <button id="bm-retry-btn" data-testid="loop-retry-btn" type="button" class="bm-button">Try again</button>
+              </div>
             </div>
-            <canvas id="bm-curve" class="bm-curve-canvas bm-hidden"></canvas>
-            <ul id="bm-verdict-reasons"></ul>
-            <div id="bm-retry-bar" class="bm-retry-bar bm-hidden">
-              <button id="bm-retry-btn" data-testid="loop-retry-btn" type="button" class="bm-retry-btn">Try again</button>
-            </div>
-          </div>
-
-          <div class="bm-footer">
-            <div class="bm-tools">
-              <button id="bm-reload" type="button" class="bm-icon" title="New challenge">
-                <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
-              </button>
-              <button id="bm-mode-accessible" data-testid="mode-accessible" type="button" class="bm-icon" title="Keyboard version">
-                <svg viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>
-              </button>
-              <button id="bm-mode-standard" data-testid="mode-standard" type="button" class="bm-icon" title="Mouse version">
-                <svg viewBox="0 0 24 24"><path d="M13 1.07V9h7c0-4.08-3.05-7.44-7-7.93zM4 15c0 4.42 3.58 8 8 8s8-3.58 8-8v-4H4v4zm7-13.93C7.05 1.56 4 4.92 4 9h7V1.07z"/></svg>
-              </button>
-              <button id="bm-mode-audio" data-testid="mode-audio" type="button" class="bm-icon" title="Audio version">
-                <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
-              </button>
-              <span class="bm-icon bm-info" title="The circle is only visible while the image is moving.">
-                <svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
-              </span>
-            </div>
-            <div id="bm-timer" class="bm-timer"></div>
           </div>
         </div>
       </div>
@@ -125,7 +142,25 @@
 
     document.documentElement.appendChild(hostEl);
     bindEvents();
-    await fetchNewChallenge();
+    showIntro();
+  }
+
+  function showIntro() {
+    if (player) {
+      player.destroy();
+      player = null;
+    }
+    cleanupAudio();
+    currentChallenge = null;
+    shadow.getElementById('bm-screen-intro').classList.remove('bm-hidden');
+    shadow.getElementById('bm-screen-task').classList.add('bm-hidden');
+  }
+
+  function openTask(mode) {
+    currentMode = mode;
+    shadow.getElementById('bm-screen-intro').classList.add('bm-hidden');
+    shadow.getElementById('bm-screen-task').classList.remove('bm-hidden');
+    fetchNewChallenge();
   }
 
   function updateModeUI() {
@@ -134,20 +169,16 @@
     const isAud = currentMode === 'audio';
     shadow.getElementById('bm-mode-standard').classList.toggle('bm-hidden', isStd);
     shadow.getElementById('bm-mode-accessible').classList.toggle('bm-hidden', isAcc);
-    shadow.getElementById('bm-mode-audio').classList.toggle('bm-hidden', isAud);
-
-    shadow.querySelector('.bm-canvas-wrap').style.display = isAud ? 'none' : '';
-    shadow.querySelector('.bm-progress-track').style.display = isAud ? 'none' : '';
-    shadow.getElementById('bm-audio-panel').style.display = isAud ? 'flex' : 'none';
+    shadow.getElementById('bm-visual-panel').classList.toggle('bm-hidden', isAud);
+    shadow.getElementById('bm-audio-panel').classList.toggle('bm-hidden', !isAud);
 
     const texts = {
-      standard: ['Keep your cursor on the circle', 'that only shows up in motion', 'When it jumps, follow it.'],
-      accessible: ['Press SPACE', 'every time the circle jumps', 'The circle only shows up in motion. No mouse needed.'],
-      audio: ['Listen to the recording', 'and type what you hear', 'You can replay it as many times as you like.'],
+      standard: ['Follow the circle', "There's a circle hiding in the noise. You'll only spot it while it moves. Keep your cursor on it, and when it jumps, go after it."],
+      accessible: ['Tap SPACE when it jumps', "There's a circle hiding in the noise. Each time it jumps somewhere new, press the space bar. No mouse needed."],
+      audio: ['Have a listen', 'Play the recording and type the word you hear. Replay it as many times as you like.'],
     }[currentMode];
-    shadow.getElementById('bm-instr-top').textContent = texts[0];
-    shadow.getElementById('bm-instr-main').textContent = texts[1];
-    shadow.getElementById('bm-instr-sub').textContent = texts[2];
+    shadow.getElementById('bm-step-title').textContent = texts[0];
+    shadow.getElementById('bm-step-text').textContent = texts[1];
     shadow.getElementById('bm-hint').textContent = '';
   }
 
@@ -215,7 +246,7 @@
 
     if (!resp?.ok) {
       startBtn.disabled = false;
-      startLabel.textContent = 'Try again';
+      startLabel.textContent = 'Retry';
       shadow.getElementById('bm-hint').textContent =
         `The server isn't responding (${resp?.error || 'offline'}). Check the address in the popup.`;
       currentChallenge = null;
@@ -233,7 +264,7 @@
       onError: (message) => {
         if (player?.running) player.stop();
         const hint = shadow?.getElementById('bm-hint');
-        if (hint) hint.textContent = `${message} Click reload to try again.`;
+        if (hint) hint.textContent = `${message} Click "Get a new one" to try again.`;
         setTimer('Error', 'bot');
       },
       onComplete: async (payload) => {
@@ -256,7 +287,7 @@
     });
 
     startBtn.disabled = false;
-    startLabel.textContent = "I'm not a robot";
+    startLabel.textContent = "I'm ready, start";
     setTimer(`${(currentChallenge.frame_count / currentChallenge.fps).toFixed(1)} s`);
   }
 
@@ -311,16 +342,16 @@
     const box = shadow.getElementById('bm-verdict');
     box.className = `bm-verdict ${verdict}`;
     box.setAttribute('data-verdict', verdict);
-    setTimer({ human: 'Verified', retry: 'Try again', bot: 'Rejected' }[verdict] || 'Rejected', verdict);
+    setTimer({ human: 'Done', retry: 'Almost', bot: 'Not quite' }[verdict] || 'Not quite', verdict);
 
     const titles = {
-      human: "Done, you're verified.",
-      retry: 'Almost. Give it another try.',
-      bot: "We couldn't confirm you're human.",
+      human: "You're all set. Thanks for your patience!",
+      retry: 'So close. Want to give it another go?',
+      bot: "Hmm, that didn't look quite human.",
     };
 
     shadow.getElementById('bm-verdict-title').textContent = titles[verdict] || titles.bot;
-    shadow.getElementById('bm-verdict-score').textContent = `Score: ${score}/100`;
+    shadow.getElementById('bm-verdict-score').textContent = `${score}/100`;
     shadow.getElementById('bm-verdict-reasons').innerHTML = reasons.map((r) => `<li>${r}</li>`).join('');
 
     const curveCanvas = shadow.getElementById('bm-curve');
@@ -343,7 +374,7 @@
           formToSubmit.dataset.buclaVerified = 'true';
           formToSubmit.requestSubmit ? formToSubmit.requestSubmit() : formToSubmit.submit();
         }
-      }, 1500);
+      }, VERDICT_DISPLAY_MS);
     }
   }
 
@@ -356,20 +387,26 @@
     shadow.getElementById('bm-mode-standard').addEventListener('click', () => {
       if (currentMode === 'standard') return;
       currentMode = 'standard';
+      preferredVisualMode = 'standard';
       fetchNewChallenge();
     });
 
     shadow.getElementById('bm-mode-accessible').addEventListener('click', () => {
       if (currentMode === 'accessible') return;
       currentMode = 'accessible';
+      preferredVisualMode = 'accessible';
       fetchNewChallenge();
     });
 
-    shadow.getElementById('bm-mode-audio').addEventListener('click', () => {
-      if (currentMode === 'audio') return;
-      currentMode = 'audio';
-      fetchNewChallenge();
+    shadow.getElementById('bm-choose-visual').addEventListener('click', () => {
+      openTask(preferredVisualMode);
     });
+
+    shadow.getElementById('bm-mode-audio').addEventListener('click', () => {
+      openTask('audio');
+    });
+
+    shadow.getElementById('bm-back').addEventListener('click', () => showIntro());
 
     shadow.getElementById('bm-audio-submit').addEventListener('click', () => {
       handleAudioSubmit();
