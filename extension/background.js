@@ -1,4 +1,5 @@
 const DEFAULT_API_BASE = 'http://127.0.0.1:8000';
+const AUDIO_SERVER_OVERRIDE = '';
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.set({
@@ -16,6 +17,11 @@ function getApiBase() {
       resolve(raw || DEFAULT_API_BASE);
     });
   });
+}
+
+async function getAudioBaseUrl() {
+  if (AUDIO_SERVER_OVERRIDE) return AUDIO_SERVER_OVERRIDE.replace(/\/$/, '');
+  return getApiBase();
 }
 
 function updateBadge(blockedCount) {
@@ -68,6 +74,40 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       })
       .then((data) => sendResponse({ ok: true, data }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === 'AUDIO_FETCH_CHALLENGE') {
+    (async () => {
+      try {
+        const baseUrl = await getAudioBaseUrl();
+        const res = await fetch(`${baseUrl}/api/audio/challenge`, { method: 'POST' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        sendResponse({ ok: true, data });
+      } catch (err) {
+        sendResponse({ ok: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === 'AUDIO_VERIFY') {
+    (async () => {
+      try {
+        const baseUrl = await getAudioBaseUrl();
+        const res = await fetch(`${baseUrl}/api/audio/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(msg.payload),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        sendResponse({ ok: true, data });
+      } catch (err) {
+        sendResponse({ ok: false, error: err.message });
+      }
+    })();
     return true;
   }
 });

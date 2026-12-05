@@ -3,14 +3,18 @@ import base64
 import math
 import os
 import struct
+import sys
 import time
 import uuid
+from pathlib import Path
 from typing import List, Literal, Optional
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from audio_engine.audio_server import router as audio_router
 
 app = FastAPI(title="Bucla 2080 — Biological Loop Verification Server")
 
@@ -22,6 +26,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(audio_router)
 # Parametrii grilei kinematogramei (140x80 celule * 3px = 420x240 canvas)
 GRID_W = 140
 GRID_H = 80

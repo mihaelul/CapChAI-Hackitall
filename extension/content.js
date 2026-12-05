@@ -7,6 +7,8 @@
   let shadow = null;
   let player = null;
   let currentChallenge = null;
+  let currentAudioChallengeId = null;
+  let currentAudioUrl = null;
   let currentMode = 'standard';
   let pendingForm = null;
 
@@ -19,11 +21,20 @@
     });
   }
 
+  function cleanupAudio() {
+    if (currentAudioUrl) {
+      URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = null;
+    }
+    currentAudioChallengeId = null;
+  }
+
   function destroyGate() {
     if (player) {
       player.destroy();
       player = null;
     }
+    cleanupAudio();
     if (hostEl) {
       hostEl.remove();
       hostEl = null;
@@ -64,6 +75,14 @@
                 </button>
               </div>
             </div>
+
+            <div id="bm-audio-panel" style="display:none;flex-direction:column;gap:10px;padding:14px;background:rgba(15,23,42,0.75);border:1px solid #1e293b;border-radius:10px;">
+              <div style="font-size:12px;color:#cbd5e1;">Ascultă semnalul codificat sub-Nyquist și introdu fraza detectată:</div>
+              <audio id="bm-audio-player" controls style="width:100%;height:36px;"></audio>
+              <input id="bm-audio-input" type="text" placeholder="Introdu fraza decodificată..." style="padding:9px 12px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:13px;outline:none;" />
+              <button id="bm-audio-submit" type="button" style="width:100%;padding:10px;border:none;border-radius:6px;background:#0891b2;color:#f8fafc;font-weight:600;cursor:pointer;">Verifică Răspunsul Audio</button>
+            </div>
+
             <div class="bm-progress-track"><div id="bm-progress" class="bm-progress-bar"></div></div>
             <div id="bm-hint" class="bm-hint"></div>
           </div>
@@ -91,6 +110,9 @@
               <button id="bm-mode-standard" data-testid="mode-standard" type="button" class="bm-icon" title="Mod cu mouse-ul">
                 <svg viewBox="0 0 24 24"><path d="M13 1.07V9h7c0-4.08-3.05-7.44-7-7.93zM4 15c0 4.42 3.58 8 8 8s8-3.58 8-8v-4H4v4zm7-13.93C7.05 1.56 4 4.92 4 9h7V1.07z"/></svg>
               </button>
+              <button id="bm-mode-audio" data-testid="mode-audio" type="button" class="bm-icon" title="Provocare audio">
+                <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+              </button>
               <span class="bm-icon bm-info" title="Cercul există doar prin mișcare: textura lui alunecă invers față de fundal. Un singur cadru e doar zgomot.">
                 <svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
               </span>
@@ -108,15 +130,24 @@
 
   function updateModeUI() {
     const isStd = currentMode === 'standard';
+    const isAcc = currentMode === 'accessible';
+    const isAud = currentMode === 'audio';
     shadow.getElementById('bm-mode-standard').classList.toggle('bm-hidden', isStd);
-    shadow.getElementById('bm-mode-accessible').classList.toggle('bm-hidden', !isStd);
-    shadow.getElementById('bm-instr-top').textContent = isStd ? 'Ține cursorul pe cercul' : 'Apasă tasta SPACE';
-    shadow.getElementById('bm-instr-main').textContent = isStd
-      ? 'care apare doar din mișcare'
-      : 'de fiecare dată când cercul sare';
-    shadow.getElementById('bm-instr-sub').textContent = isStd
-      ? 'Când sare, mergi după el.'
-      : 'Cercul apare doar din mișcare. Nu ai nevoie de mouse.';
+    shadow.getElementById('bm-mode-accessible').classList.toggle('bm-hidden', isAcc);
+    shadow.getElementById('bm-mode-audio').classList.toggle('bm-hidden', isAud);
+
+    shadow.querySelector('.bm-canvas-wrap').style.display = isAud ? 'none' : '';
+    shadow.querySelector('.bm-progress-track').style.display = isAud ? 'none' : '';
+    shadow.getElementById('bm-audio-panel').style.display = isAud ? 'flex' : 'none';
+
+    const texts = {
+      standard: ['Ține cursorul pe cercul', 'care apare doar din mișcare', 'Când sare, mergi după el.'],
+      accessible: ['Apasă tasta SPACE', 'de fiecare dată când cercul sare', 'Cercul apare doar din mișcare. Nu ai nevoie de mouse.'],
+      audio: ['Ascultă mesajul audio', 'și scrie fraza auzită', 'Bariera Nyquist (>8.15 kHz) maschează semnalul pentru urechea umană.'],
+    }[currentMode];
+    shadow.getElementById('bm-instr-top').textContent = texts[0];
+    shadow.getElementById('bm-instr-main').textContent = texts[1];
+    shadow.getElementById('bm-instr-sub').textContent = texts[2];
     shadow.getElementById('bm-hint').textContent = '';
   }
 
@@ -132,11 +163,47 @@
       player.destroy();
       player = null;
     }
+    cleanupAudio();
     updateModeUI();
     shadow.getElementById('bm-verdict').classList.add('bm-hidden');
     shadow.getElementById('bm-progress').style.width = '0%';
-    shadow.getElementById('bm-start-overlay').classList.remove('bm-hidden');
 
+    // --- MODUL AUDIO (Octave / Capcana Nyquist) ---
+    if (currentMode === 'audio') {
+      const submitBtn = shadow.getElementById('bm-audio-submit');
+      const inputEl = shadow.getElementById('bm-audio-input');
+      const audioEl = shadow.getElementById('bm-audio-player');
+
+      inputEl.value = '';
+      setTimer('');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Se codifică sunetul pe server...';
+
+      const resp = await chrome.runtime.sendMessage({ type: 'AUDIO_FETCH_CHALLENGE' });
+      if (!resp?.ok) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Reîncearcă încărcarea audio';
+        shadow.getElementById('bm-hint').textContent =
+          `Serverul Audio nu răspunde (${resp?.error || 'offline'}).`;
+        return;
+      }
+
+      const binary = atob(resp.data.audio_b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: resp.data.mime_type || 'audio/wav' });
+
+      currentAudioUrl = URL.createObjectURL(blob);
+      currentAudioChallengeId = resp.data.challenge_id;
+      audioEl.src = currentAudioUrl;
+
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Verifică Răspunsul Audio';
+      return;
+    }
+
+    // --- MODUL VIZUAL (Bucla 2080) ---
+    shadow.getElementById('bm-start-overlay').classList.remove('bm-hidden');
     const startBtn = shadow.getElementById('bm-start-btn');
     const startLabel = shadow.getElementById('bm-start-label');
     startBtn.disabled = true;
@@ -195,6 +262,53 @@
     setTimer(`${(currentChallenge.frame_count / currentChallenge.fps).toFixed(1).replace('.', ',')} s`);
   }
 
+  async function handleAudioSubmit() {
+    if (!currentAudioChallengeId) {
+      await fetchNewChallenge();
+      return;
+    }
+    const inputEl = shadow.getElementById('bm-audio-input');
+    const submitBtn = shadow.getElementById('bm-audio-submit');
+    const answer = inputEl.value.trim();
+
+    if (!answer) {
+      shadow.getElementById('bm-hint').textContent = 'Introdu mai întâi textul mesajului.';
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Octave validează răspunsul...';
+
+    const verifyResp = await chrome.runtime.sendMessage({
+      type: 'AUDIO_VERIFY',
+      payload: {
+        challenge_id: currentAudioChallengeId,
+        answer,
+      },
+    });
+
+    currentAudioChallengeId = null;
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Verifică Răspunsul Audio';
+
+    if (verifyResp?.ok) {
+      const ok = Boolean(verifyResp.data.valid);
+      showVerdict({
+        verdict: ok ? 'human' : 'bot',
+        score: verifyResp.data.score ?? (ok ? 95 : 10),
+        reasons: verifyResp.data.reasons || [],
+        curve: [],
+      });
+    } else {
+      showVerdict({
+        verdict: 'retry',
+        score: 0,
+        reasons: [`Eroare server audio: ${verifyResp?.error || 'unknown'}`],
+        curve: [],
+      });
+    }
+  }
+
   function showVerdict({ verdict, score, reasons = [], curve = [] }) {
     const box = shadow.getElementById('bm-verdict');
     box.className = `bm-verdict ${verdict}`;
@@ -202,9 +316,9 @@
     setTimer({ human: 'Verificat', retry: 'Mai încearcă', bot: 'Respins' }[verdict] || 'Respins', verdict);
 
     const titles = {
-      human: '✓ VERIFICARE UMANĂ CONFIRMATĂ',
+      human: '✓ VERIFICARE CONFIRMATĂ',
       retry: '⚠ REZULTAT LA LIMITĂ — MAI ÎNCEARCĂ O DATĂ',
-      bot: '✕ ENTITATE NON-UMANĂ BLOCATĂ',
+      bot: '✕ VERIFICARE EȘUATĂ — BLOCAT',
     };
 
     shadow.getElementById('bm-verdict-title').textContent = titles[verdict] || titles.bot;
@@ -251,6 +365,23 @@
       if (currentMode === 'accessible') return;
       currentMode = 'accessible';
       fetchNewChallenge();
+    });
+
+    shadow.getElementById('bm-mode-audio').addEventListener('click', () => {
+      if (currentMode === 'audio') return;
+      currentMode = 'audio';
+      fetchNewChallenge();
+    });
+
+    shadow.getElementById('bm-audio-submit').addEventListener('click', () => {
+      handleAudioSubmit();
+    });
+
+    shadow.getElementById('bm-audio-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleAudioSubmit();
+      }
     });
 
     shadow.getElementById('bm-start-btn').addEventListener('click', (e) => {
