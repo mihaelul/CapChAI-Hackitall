@@ -1,5 +1,4 @@
-:host {
-  all: initial;
+:root {
   --ink: #2d2a26;
   --muted: #736d64;
   --line: #e7e1d6;
@@ -11,6 +10,13 @@
   --warn: #c98a16;
   --bad: #cc4433;
   font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
 }
 
 .bm-backdrop {

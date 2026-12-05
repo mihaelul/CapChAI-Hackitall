@@ -53,22 +53,22 @@ async def run_bot_scenario(bot_name: str, use_ai_decoder: bool, whisper_model: W
 
         await page.click("#vault-form button[type='submit']")
 
-        await page.wait_for_selector("#bm-mode-audio", timeout=5000)
-        await page.click("#bm-mode-audio")
+        frame_el = await page.wait_for_selector("iframe#bucla-2080-gate", timeout=5000)
+        gate = await frame_el.content_frame()
+        await gate.wait_for_selector("#bm-mode-audio", timeout=5000)
+        await gate.click("#bm-mode-audio")
 
-        await page.wait_for_function(
+        await gate.wait_for_function(
             """() => {
-                const host = document.querySelector('#bucla-2080-gate');
-                const audio = host?.shadowRoot?.querySelector('#bm-audio-player');
+                const audio = document.querySelector('#bm-audio-player');
                 return audio && audio.src && audio.src.startsWith('blob:');
             }""",
             timeout=15000,
         )
 
-        audio_b64 = await page.evaluate(
+        audio_b64 = await gate.evaluate(
             """async () => {
-                const host = document.querySelector('#bucla-2080-gate');
-                const audio = host.shadowRoot.querySelector('#bm-audio-player');
+                const audio = document.querySelector('#bm-audio-player');
                 const resp = await fetch(audio.src);
                 const buf = await resp.arrayBuffer();
                 let binary = '';
@@ -88,14 +88,14 @@ async def run_bot_scenario(bot_name: str, use_ai_decoder: bool, whisper_model: W
             decoded_text = "nu aud nimic din cauza zgomotului"
             print(f"[{bot_name}] Trimite text ghicit: '{decoded_text}'")
 
-        await page.fill("#bm-audio-input", decoded_text)
-        await page.click("#bm-audio-submit")
+        await gate.fill("#bm-audio-input", decoded_text)
+        await gate.click("#bm-audio-submit")
 
-        verdict_el = page.locator("#bm-verdict")
+        verdict_el = gate.locator("#bm-verdict")
         await verdict_el.wait_for(state="visible", timeout=10000)
         verdict_attr = await verdict_el.get_attribute("data-verdict")
-        score_text = await page.locator("#bm-verdict-score").inner_text()
-        reasons_text = await page.locator("#bm-verdict-reasons").inner_text()
+        score_text = await gate.locator("#bm-verdict-score").inner_text()
+        reasons_text = await gate.locator("#bm-verdict-reasons").inner_text()
 
         print(f"[{bot_name}] VERDICT SERVER: {verdict_attr.upper()} ({score_text})")
         print(f"[{bot_name}] Detalii: {reasons_text}")
