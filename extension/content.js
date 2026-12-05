@@ -21,7 +21,7 @@
 
   function destroyGate() {
     if (player) {
-      player.stop();
+      player.destroy();
       player = null;
     }
     if (hostEl) {
@@ -46,23 +46,22 @@
         <div class="bm-modal" role="dialog" aria-modal="true" aria-label="Bucla 2080 — Verificare Umană">
           <div class="bm-header">
             <div>
-              <span class="bm-badge">◈ BUCLA 2080 · PERCEPȚIE + CAUZALITATE</span>
-              <h2 class="bm-title">Verificare <span>Biologică</span></h2>
+              <div id="bm-instr-top" class="bm-instr-small"></div>
+              <div id="bm-instr-main" class="bm-instr-big"></div>
+              <div id="bm-instr-sub" class="bm-instr-sub"></div>
             </div>
             <button id="bm-close" type="button" class="bm-close" title="Anulează">✕</button>
-          </div>
-
-          <div class="bm-modes">
-            <button id="bm-mode-standard" data-testid="mode-standard" type="button" class="bm-mode-btn">🎯 Urmărire Nucleu</button>
-            <button id="bm-mode-accessible" data-testid="mode-accessible" type="button" class="bm-mode-btn">⌨️ Accesibil (Tasta SPACE)</button>
           </div>
 
           <div class="bm-stage">
             <div class="bm-canvas-wrap">
               <canvas id="bm-canvas" data-testid="loop-canvas" class="bm-canvas"></canvas>
               <div id="bm-start-overlay" class="bm-start-overlay">
-                <div id="bm-overlay-msg" style="font-size:12px;color:#e2e8f0;max-width:300px;"></div>
-                <button id="bm-start-btn" data-testid="loop-start-btn" type="button" class="bm-start-btn">Pornește (5s)</button>
+                <button id="bm-start-btn" data-testid="loop-start-btn" type="button" class="bm-anchor">
+                  <span class="bm-checkbox"></span>
+                  <span id="bm-start-label" class="bm-anchor-label">Nu sunt robot</span>
+                  <span class="bm-anchor-brand"><span class="bm-anchor-logo">◈</span>Bucla 2080</span>
+                </button>
               </div>
             </div>
             <div class="bm-progress-track"><div id="bm-progress" class="bm-progress-bar"></div></div>
@@ -77,8 +76,26 @@
             <canvas id="bm-curve" class="bm-curve-canvas bm-hidden"></canvas>
             <ul id="bm-verdict-reasons"></ul>
             <div id="bm-retry-bar" class="bm-retry-bar bm-hidden">
-              <button id="bm-retry-btn" data-testid="loop-retry-btn" type="button" class="bm-retry-btn">↻ Încercare nouă</button>
+              <button id="bm-retry-btn" data-testid="loop-retry-btn" type="button" class="bm-retry-btn">Încercare nouă</button>
             </div>
+          </div>
+
+          <div class="bm-footer">
+            <div class="bm-tools">
+              <button id="bm-reload" type="button" class="bm-icon" title="Challenge nou">
+                <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+              </button>
+              <button id="bm-mode-accessible" data-testid="mode-accessible" type="button" class="bm-icon" title="Mod accesibil: tasta SPACE">
+                <svg viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>
+              </button>
+              <button id="bm-mode-standard" data-testid="mode-standard" type="button" class="bm-icon" title="Mod cu mouse-ul">
+                <svg viewBox="0 0 24 24"><path d="M13 1.07V9h7c0-4.08-3.05-7.44-7-7.93zM4 15c0 4.42 3.58 8 8 8s8-3.58 8-8v-4H4v4zm7-13.93C7.05 1.56 4 4.92 4 9h7V1.07z"/></svg>
+              </button>
+              <span class="bm-icon bm-info" title="Cercul există doar prin mișcare: textura lui alunecă invers față de fundal. Un singur cadru e doar zgomot.">
+                <svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
+              </span>
+            </div>
+            <div id="bm-timer" class="bm-timer"></div>
           </div>
         </div>
       </div>
@@ -91,19 +108,28 @@
 
   function updateModeUI() {
     const isStd = currentMode === 'standard';
-    shadow.getElementById('bm-mode-standard').className = `bm-mode-btn ${isStd ? 'active' : ''}`;
-    shadow.getElementById('bm-mode-accessible').className = `bm-mode-btn ${!isStd ? 'active' : ''}`;
-    shadow.getElementById('bm-overlay-msg').textContent = isStd
-      ? 'Vei vedea un cerc care există doar din mișcare. Ține cursorul pe el și urmărește-l când sare.'
-      : 'Vei vedea un cerc care există doar din mișcare. Apasă tasta SPACE de fiecare dată când îl vezi sărind.';
-    shadow.getElementById('bm-hint').textContent = isStd
-      ? 'Ține cursorul în nucleul în mișcare timp de 5 secunde.'
-      : 'Apasă SPACE la fiecare salt al nucleului (fără precizie de mouse).';
+    shadow.getElementById('bm-mode-standard').classList.toggle('bm-hidden', isStd);
+    shadow.getElementById('bm-mode-accessible').classList.toggle('bm-hidden', !isStd);
+    shadow.getElementById('bm-instr-top').textContent = isStd ? 'Ține cursorul pe cercul' : 'Apasă tasta SPACE';
+    shadow.getElementById('bm-instr-main').textContent = isStd
+      ? 'care apare doar din mișcare'
+      : 'de fiecare dată când cercul sare';
+    shadow.getElementById('bm-instr-sub').textContent = isStd
+      ? 'Când sare, mergi după el.'
+      : 'Cercul apare doar din mișcare. Nu ai nevoie de mouse.';
+    shadow.getElementById('bm-hint').textContent = '';
+  }
+
+  function setTimer(text, cls = '') {
+    const el = shadow?.getElementById('bm-timer');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `bm-timer ${cls}`.trim();
   }
 
   async function fetchNewChallenge() {
     if (player) {
-      player.stop();
+      player.destroy();
       player = null;
     }
     updateModeUI();
@@ -112,8 +138,10 @@
     shadow.getElementById('bm-start-overlay').classList.remove('bm-hidden');
 
     const startBtn = shadow.getElementById('bm-start-btn');
+    const startLabel = shadow.getElementById('bm-start-label');
     startBtn.disabled = true;
-    startBtn.textContent = 'Se generează pe server...';
+    startLabel.textContent = 'Se generează...';
+    setTimer('');
 
     const resp = await chrome.runtime.sendMessage({
       type: 'LOOP_FETCH_CHALLENGE',
@@ -122,7 +150,7 @@
 
     if (!resp?.ok) {
       startBtn.disabled = false;
-      startBtn.textContent = 'Reîncearcă conectarea';
+      startLabel.textContent = 'Reîncearcă conectarea';
       shadow.getElementById('bm-hint').textContent =
         `Serverul Bucla nu răspunde (${resp?.error || 'offline'}). Verifică URL-ul din popup.`;
       currentChallenge = null;
@@ -134,9 +162,17 @@
       onProgress: (pct) => {
         const bar = shadow?.getElementById('bm-progress');
         if (bar) bar.style.width = `${pct}%`;
+        const total = currentChallenge ? currentChallenge.frame_count / currentChallenge.fps : 5;
+        setTimer(`${(((100 - pct) / 100) * total).toFixed(1).replace('.', ',')} s`);
+      },
+      onError: (message) => {
+        if (player?.running) player.stop();
+        const hint = shadow?.getElementById('bm-hint');
+        if (hint) hint.textContent = `${message} Cere un challenge nou.`;
+        setTimer('Eroare', 'bot');
       },
       onComplete: async (payload) => {
-        shadow.getElementById('bm-hint').textContent = 'Serverul evaluează bucla vizual-motorie...';
+        setTimer('Se verifică…');
         const verifyResp = await chrome.runtime.sendMessage({
           type: 'LOOP_VERIFY',
           payload,
@@ -155,13 +191,15 @@
     });
 
     startBtn.disabled = false;
-    startBtn.textContent = 'Pornește (5s)';
+    startLabel.textContent = 'Nu sunt robot';
+    setTimer(`${(currentChallenge.frame_count / currentChallenge.fps).toFixed(1).replace('.', ',')} s`);
   }
 
   function showVerdict({ verdict, score, reasons = [], curve = [] }) {
     const box = shadow.getElementById('bm-verdict');
     box.className = `bm-verdict ${verdict}`;
     box.setAttribute('data-verdict', verdict);
+    setTimer({ human: 'Verificat', retry: 'Mai încearcă', bot: 'Respins' }[verdict] || 'Respins', verdict);
 
     const titles = {
       human: '✓ VERIFICARE UMANĂ CONFIRMATĂ',
@@ -225,6 +263,7 @@
     });
 
     shadow.getElementById('bm-retry-btn').addEventListener('click', () => fetchNewChallenge());
+    shadow.getElementById('bm-reload').addEventListener('click', () => fetchNewChallenge());
   }
 
   document.addEventListener(

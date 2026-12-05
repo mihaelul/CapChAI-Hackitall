@@ -1,11 +1,14 @@
+import asyncio
 import base64
 import math
+import os
+import struct
 import time
 import uuid
 from typing import List, Literal, Optional
 
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -26,10 +29,19 @@ SCALE = 3
 CANVAS_W = GRID_W * SCALE
 CANVAS_H = GRID_H * SCALE
 FPS = 60
-TOTAL_FRAMES = 300  # 5.0 secunde exacte
+DURATION_SEC = float(os.environ.get("BUCLA_DURATION_SEC", "5"))
+TIME_SCALE = DURATION_SEC / 5.0
+TOTAL_FRAMES = int(round(DURATION_SEC * FPS))
 TARGET_RADIUS_GRID = 13  # 39 px pe canvas — vizibil imediat, fără oboseală vizuală
 TARGET_RADIUS_PX = TARGET_RADIUS_GRID * SCALE
-SESSION_TTL_SEC = 180
+SESSION_TTL_SEC = 900
+DRIFT_SPEED_RANGE = (0.6, 1.2)
+REL_SPEED_RANGE = (1.3, 2.0)
+BG_REFRESH = float(os.environ.get("BUCLA_BG_REFRESH", "0.05"))
+BG_JITTER = float(os.environ.get("BUCLA_BG_JITTER", "0"))
+FLIP_NOISE = float(os.environ.get("BUCLA_FLIP_NOISE", "0.05"))
+STREAM_LEAD_FRAMES = 3
+STREAM_START_TIMEOUT_SEC = SESSION_TTL_SEC
 
 # Stocare sesiuni în RAM (coordonatele NU părăsesc niciodată serverul)
 SESSIONS: dict = {}
@@ -80,56 +92,72 @@ def _pick_jump_point(rng: np.random.Generator, prev_x: int, prev_y: int) -> tupl
     return nx, ny
 
 
+def _drift_offsets(rng: np.random.Generator, speed_range, angle: float) -> np.ndarray:
+    omega = rng.uniform(-0.04, 0.04)
+    speed = rng.uniform(*speed_range)
+    pos = np.zeros(2)
+    offsets = np.empty((TOTAL_FRAMES, 2), dtype=np.int64)
+    for k in range(TOTAL_FRAMES):
+        offsets[k] = np.round(pos)
+        omega = float(np.clip(omega + rng.normal(0, 0.006), -0.08, 0.08))
+        angle += omega
+        speed = float(np.clip(speed + rng.normal(0, 0.04), *speed_range))
+        pos += speed * np.array([math.cos(angle), math.sin(angle)])
+    return offsets
+
+
 def _generate_loop_stimuli():
     rng = np.random.default_rng()
 
-    # Poziție inițială aproape de centru (utilizatorul o găsește în < 0.8s)
     x0 = int(rng.integers(GRID_W // 2 - 14, GRID_W // 2 + 15))
     y0 = int(rng.integers(GRID_H // 2 - 8, GRID_H // 2 + 9))
 
-    # 2 salturi la momente și coordonate imprevizibile
-    f1 = int(rng.integers(85, 118))    # ~1.42s .. 1.97s
-    f2 = int(rng.integers(180, 215))   # ~3.00s .. 3.58s
+    f1 = int(rng.integers(int(85 * TIME_SCALE), int(118 * TIME_SCALE)))
+    f2 = int(rng.integers(int(180 * TIME_SCALE), int(215 * TIME_SCALE)))
     x1, y1 = _pick_jump_point(rng, x0, y0)
     x2, y2 = _pick_jump_point(rng, x1, y1)
 
-    # Două câmpuri binare 50/50 (zgomot alb statistic identic — zero contur pe un cadru static)
-    bg_noise = rng.integers(0, 2, size=(GRID_H, GRID_W), dtype=np.uint8)
-    fg_noise = rng.integers(0, 2, size=(GRID_H, GRID_W), dtype=np.uint8)
-
-    yy, xx = np.ogrid[:GRID_H, :GRID_W]
+    yy, xx = np.indices((GRID_H, GRID_W))
     r2 = TARGET_RADIUS_GRID * TARGET_RADIUS_GRID
+    masks = [(xx - cx) ** 2 + (yy - cy) ** 2 <= r2 for cx, cy in ((x0, y0), (x1, y1), (x2, y2))]
 
-    mask0 = (xx - x0) ** 2 + (yy - y0) ** 2 <= r2
-    mask1 = (xx - x1) ** 2 + (yy - y1) ** 2 <= r2
-    mask2 = (xx - x2) ** 2 + (yy - y2) ** 2 <= r2
+    bg_angle = rng.uniform(0, 2 * math.pi)
+    rel_angle = bg_angle + math.pi + rng.uniform(-math.pi / 3, math.pi / 3)
+    offsets = _drift_offsets(rng, DRIFT_SPEED_RANGE, bg_angle)
+    fg_offsets = offsets + _drift_offsets(rng, REL_SPEED_RANGE, rel_angle)
+    fg_noise = rng.integers(0, 2, size=(GRID_H, GRID_W), dtype=np.uint8)
+    bg = rng.integers(0, 2, size=(GRID_H, GRID_W), dtype=np.uint8)
 
-    frames = np.empty((TOTAL_FRAMES, GRID_H, GRID_W), dtype=np.uint8)
+    frames: List[bytes] = []
     positions_px = []
-
-    # Direcții opuse de alunecare (fără flash-uri): fundal -> dreapta, nucleu -> stânga-sus
     for k in range(TOTAL_FRAMES):
         if k < f1:
-            mask = mask0
-            cx, cy = x0, y0
+            mask, (cx, cy) = masks[0], (x0, y0)
         elif k < f2:
-            mask = mask1
-            cx, cy = x1, y1
+            mask, (cx, cy) = masks[1], (x1, y1)
         else:
-            mask = mask2
-            cx, cy = x2, y2
-
+            mask, (cx, cy) = masks[2], (x2, y2)
         positions_px.append((cx * SCALE, cy * SCALE))
-        bg_frame = np.roll(bg_noise, shift=k, axis=1)
-        fg_frame = np.roll(fg_noise, shift=(-k, -k), axis=(0, 1))
-        frames[k] = np.where(mask, fg_frame, bg_frame)
 
-    packed = np.packbits(frames.reshape(-1)).tobytes()
+        if k > 0:
+            dx, dy = offsets[k] - offsets[k - 1]
+            jittered = rng.random((GRID_H, GRID_W)) < BG_JITTER
+            jx = np.where(jittered, rng.integers(-1, 2, size=(GRID_H, GRID_W)), 0)
+            jy = np.where(jittered, rng.integers(-1, 2, size=(GRID_H, GRID_W)), 0)
+            bg = bg[(yy - dy - jy) % GRID_H, (xx - dx - jx) % GRID_W]
+            refresh = rng.random((GRID_H, GRID_W)) < BG_REFRESH
+            bg = np.where(refresh, rng.integers(0, 2, size=(GRID_H, GRID_W), dtype=np.uint8), bg)
+
+        fg = np.roll(fg_noise, shift=(int(fg_offsets[k][1]), int(fg_offsets[k][0])), axis=(0, 1))
+        frame = np.where(mask, fg, bg)
+        frame ^= (rng.random((GRID_H, GRID_W)) < FLIP_NOISE).astype(np.uint8)
+        frames.append(np.packbits(frame.reshape(-1)).tobytes())
+
     jumps = [
         {"frame": f1, "from_px": (x0 * SCALE, y0 * SCALE), "to_px": (x1 * SCALE, y1 * SCALE)},
         {"frame": f2, "from_px": (x1 * SCALE, y1 * SCALE), "to_px": (x2 * SCALE, y2 * SCALE)},
     ]
-    return packed, jumps, positions_px
+    return frames, jumps, positions_px
 
 
 @app.get("/health")
@@ -141,13 +169,15 @@ def health():
 def create_challenge(req: ChallengeRequest):
     _cleanup_expired()
     cid = f"loop-{uuid.uuid4().hex[:12]}"
-    packed_bytes, jumps, positions_px = _generate_loop_stimuli()
+    frames, jumps, positions_px = _generate_loop_stimuli()
 
     SESSIONS[cid] = {
         "created_at": time.time(),
         "mode": req.mode,
         "jumps": jumps,
         "positions_px": positions_px,
+        "frames": frames,
+        "stream_state": "idle",
         "used": False,
     }
 
@@ -159,12 +189,105 @@ def create_challenge(req: ChallengeRequest):
         "scale": SCALE,
         "fps": FPS,
         "frame_count": TOTAL_FRAMES,
-        "frames_b64": base64.b64encode(packed_bytes).decode("ascii"),
+        "first_frame_b64": base64.b64encode(frames[0]).decode("ascii"),
+        "stream_path": f"/api/loop/stream/{cid}",
+        "stream_lead_frames": STREAM_LEAD_FRAMES,
     }
+
+
+@app.websocket("/api/loop/stream/{cid}")
+async def stream_loop(ws: WebSocket, cid: str):
+    await ws.accept()
+    session = SESSIONS.get(cid)
+    if not session or session["used"] or session["stream_state"] != "idle":
+        await ws.close(code=4404)
+        return
+    session["stream_state"] = "connected"
+    try:
+        msg = await asyncio.wait_for(ws.receive_json(), timeout=STREAM_START_TIMEOUT_SEC)
+        if msg.get("type") != "start":
+            await ws.close(code=4400)
+            return
+        session["stream_state"] = "streaming"
+        loop = asyncio.get_running_loop()
+        t0 = loop.time()
+        for k, payload in enumerate(session["frames"]):
+            delay = t0 + (k - STREAM_LEAD_FRAMES) / FPS - loop.time()
+            if delay > 0:
+                await asyncio.sleep(delay)
+            await ws.send_bytes(struct.pack(">H", k) + payload)
+        session["stream_state"] = "done"
+        await ws.close()
+    except (WebSocketDisconnect, asyncio.TimeoutError):
+        if session["stream_state"] != "done":
+            session["stream_state"] = "aborted"
 
 
 def _sigmoid_score(log_odds: float) -> int:
     return int(round(100.0 / (1.0 + math.exp(-log_odds))))
+
+
+def _run_signature(by_frame: dict, per_frame: dict) -> Optional[dict]:
+    if not by_frame:
+        return None
+    f0 = min(by_frame)
+    pts, last = [], by_frame[f0]
+    for f in range(f0, TOTAL_FRAMES):
+        last = by_frame.get(f, last)
+        pts.append(last)
+    if len(pts) < 60:
+        return None
+    xy = np.array(pts, dtype=float)
+    spd = np.hypot(*np.diff(xy, axis=0).T)
+    still = spd == 0
+
+    longest, run = 0, 0
+    for st in still:
+        run = run + 1 if st else 0
+        longest = max(longest, run)
+
+    segments, i = [], 0
+    while i < len(spd):
+        if still[i]:
+            i += 1
+            continue
+        j = i
+        quiet = 0
+        while j < len(spd) and quiet < 3:
+            quiet = quiet + 1 if still[j] else 0
+            j += 1
+        segments.append(spd[i:j - quiet])
+        i = j
+    long_segs = [g for g in segments if len(g) >= 8]
+    clean = 0
+    for g in long_segs:
+        pk = int(np.argmax(g))
+        ratio = pk / (len(g) - 1)
+        rise_ok = np.all(np.diff(g[: pk + 1]) >= -0.35 * g[pk])
+        fall_ok = np.all(np.diff(g[pk:]) <= 0.35 * g[pk])
+        if rise_ok and fall_ok and 0.38 <= ratio <= 0.62:
+            clean += 1
+
+    moving_frames = [f0 + k + 1 for k in np.nonzero(~still)[0]]
+    rates = [per_frame.get(f, 0) for f in moving_frames]
+    return {
+        "still_frac": round(float(still.mean()), 2),
+        "longest_still_frames": longest,
+        "segments": len(long_segs),
+        "clean_segments": clean,
+        "max_events_per_frame": max(rates) if rates else None,
+    }
+
+
+def _synthetic_indicators(sig: Optional[dict]) -> List[str]:
+    if not sig:
+        return []
+    found = []
+    if sig["clean_segments"] >= 2:
+        found.append("Mișcări de tip minimum-jerk perfecte: un singur vârf de viteză la mijloc, fără corecții.")
+    if sig["max_events_per_frame"] is not None and sig["max_events_per_frame"] <= 2:
+        found.append("Un singur eveniment de mouse pe cadru în timpul mișcării (un mouse real raportează la 125–1000 Hz).")
+    return found
 
 
 def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo) -> dict:
@@ -175,9 +298,11 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
 
     # Indexăm eșantioanele după cadru (cel mai recent punct pentru fiecare cadru)
     by_frame: dict[int, tuple[float, float]] = {}
+    per_frame: dict[int, int] = {}
     for s in samples:
         if 0 <= s.f < TOTAL_FRAMES:
             by_frame[s.f] = (s.x, s.y)
+            per_frame[s.f] = per_frame.get(s.f, 0) + 1
 
     # Construim curba distanței față de țintă pentru graficul de la final (la fiecare 3 cadre)
     curve = []
@@ -252,7 +377,7 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
         acquire_frame = None
         traj = []
 
-        for f in range(jf, min(next_limit, jf + int(1.35 * FPS))):
+        for f in range(jf, min(next_limit, jf + int(1.35 * FPS * TIME_SCALE))):
             if f not in by_frame:
                 continue
             px, py = by_frame[f]
@@ -343,7 +468,17 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
             "curve": curve,
         }
 
-    if natural_motion_count >= 1 and robotic_line_count == 0 and constant_speed_count == 0:
+    signature = _run_signature(by_frame, per_frame)
+    synthetic = _synthetic_indicators(signature)
+    if len(synthetic) >= 2:
+        subhuman_flag = True
+        log_odds -= 4.0
+        reasons.extend(synthetic)
+    elif synthetic:
+        log_odds -= 1.2
+        reasons.extend(synthetic)
+
+    if natural_motion_count >= 1 and robotic_line_count == 0 and constant_speed_count == 0 and not synthetic:
         reasons.append("Dinamică naturală a mâinii (accelerație/decelerație și micro-corecții).")
 
     if env.webdriver:
@@ -371,6 +506,7 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
             "avg_tau_ms": round(sum(taus) / len(taus)) if taus else None,
             "acquired": acquired_count,
             "total_jumps": len(jumps),
+            "motion": signature,
         },
         "curve": curve,
     }
@@ -474,6 +610,16 @@ def verify_loop(req: VerifyRequest):
         raise HTTPException(status_code=409, detail="Sesiune deja consumată (single-use).")
 
     session["used"] = True
+    session.pop("frames", None)
+
+    if session["stream_state"] not in ("streaming", "done"):
+        return {
+            "verdict": "bot",
+            "score": 3,
+            "reasons": ["Stimulul nu a fost redat prin stream-ul server-side."],
+            "metrics": {"taus_ms": [], "acquired": 0},
+            "curve": [],
+        }
 
     if req.mode == "accessible":
         return _evaluate_accessible(session, req.key_frames, req.env)

@@ -1,5 +1,6 @@
 /**
- * Player 60 FPS pentru buffer-ul binar 1-bit generat exclusiv pe server.
+ * Player 60 FPS pentru cadrele binare 1-bit generate pe server și primite prin WebSocket,
+ * fiecare abia cu câteva cadre înainte de momentul afișării.
  * Clientul nu cunoaște poziția nucleului și nici momentele salturilor.
  */
 
@@ -13,12 +14,13 @@ function decodeBase64ToBytes(b64) {
 }
 
 export class LoopPlayer {
-  constructor(canvas, challenge, { onProgress, onComplete } = {}) {
+  constructor(canvas, challenge, { onProgress, onComplete, onError } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.challenge = challenge;
     this.onProgress = onProgress || (() => {});
     this.onComplete = onComplete || (() => {});
+    this.onError = onError || (() => {});
 
     this.gridW = challenge.grid_w;
     this.gridH = challenge.grid_h;
@@ -34,9 +36,13 @@ export class LoopPlayer {
     this.canvas.style.height = `${this.gridH * this.scale}px`;
     this.canvas.style.imageRendering = 'pixelated';
 
-    this.packed = decodeBase64ToBytes(challenge.frames_b64);
     this.bytesPerFrame = (this.gridW * this.gridH) >> 3;
     this.imgData = this.ctx.createImageData(this.gridW, this.gridH);
+    this.frames = new Array(this.frameCount);
+    this.frames[0] = decodeBase64ToBytes(challenge.first_frame_b64);
+    this.latestReceived = 0;
+    this.streamFailed = false;
+    this._openStream(challenge.stream_url);
 
     this.rafId = null;
     this.running = false;
@@ -56,14 +62,43 @@ export class LoopPlayer {
     this._renderFrame(0);
   }
 
+  _openStream(url) {
+    this.ws = new WebSocket(url);
+    this.ws.binaryType = 'arraybuffer';
+    this.ws.onmessage = (ev) => {
+      const view = new DataView(ev.data);
+      const idx = view.getUint16(0);
+      if (idx < this.frameCount) {
+        this.frames[idx] = new Uint8Array(ev.data, 2, this.bytesPerFrame);
+        if (idx > this.latestReceived) this.latestReceived = idx;
+      }
+    };
+    this.ws.onerror = () => this._failStream('Conexiunea de stream cu serverul a eșuat.');
+    this.ws.onclose = (ev) => {
+      if (ev.code !== 1000 && this.latestReceived < this.frameCount - 1) {
+        this._failStream(`Stream închis de server (cod ${ev.code}).`);
+      }
+    };
+  }
+
+  _failStream(message) {
+    if (this.streamFailed) return;
+    this.streamFailed = true;
+    this.onError(message);
+  }
+
+  _closeStream() {
+    if (this.ws && this.ws.readyState <= WebSocket.OPEN) this.ws.close(1000);
+  }
+
   _renderFrame(frameIdx) {
     const data = this.imgData.data;
-    const baseOffset = frameIdx * this.bytesPerFrame;
+    const packed = this.frames[frameIdx];
     const totalPixels = this.gridW * this.gridH;
 
     // Contrast moderat, sigur vizual (slate închis vs. slate deschis, fără alb/negru strident)
     for (let p = 0; p < totalPixels; p++) {
-      const byte = this.packed[baseOffset + (p >> 3)];
+      const byte = packed[p >> 3];
       const bit = (byte >> (7 - (p & 7))) & 1;
       const dst = p << 2;
       if (bit) {
@@ -83,16 +118,19 @@ export class LoopPlayer {
   _handlePointer(e) {
     if (!this.running || this.mode !== 'standard') return;
     const rect = this.canvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * (this.gridW * this.scale);
-    const y = ((e.clientY - rect.top) / rect.height) * (this.gridH * this.scale);
-    this.hasPointer = true;
-    this.lastX = x;
-    this.lastY = y;
-    this.samples.push({
-      f: this.currentFrame,
-      x: Math.round(x * 10) / 10,
-      y: Math.round(y * 10) / 10,
-    });
+    const raw = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+    for (const ev of raw.length ? raw : [e]) {
+      const x = ((ev.clientX - rect.left) / rect.width) * (this.gridW * this.scale);
+      const y = ((ev.clientY - rect.top) / rect.height) * (this.gridH * this.scale);
+      this.hasPointer = true;
+      this.lastX = x;
+      this.lastY = y;
+      this.samples.push({
+        f: this.currentFrame,
+        x: Math.round(x * 10) / 10,
+        y: Math.round(y * 10) / 10,
+      });
+    }
   }
 
   _handleKeyDown(e) {
@@ -105,6 +143,11 @@ export class LoopPlayer {
 
   start(initialClientPos = null) {
     if (this.running) return;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      this._failStream('Stream-ul nu este conectat încă.');
+      return;
+    }
+    this.ws.send(JSON.stringify({ type: 'start' }));
     this.running = true;
     this.samples = [];
     this.keyFrames = [];
@@ -131,6 +174,7 @@ export class LoopPlayer {
 
       if (frameIdx >= this.frameCount) {
         this.stop();
+        this._closeStream();
         this.onProgress(100);
         this.onComplete({
           challenge_id: this.challenge.challenge_id,
@@ -145,15 +189,18 @@ export class LoopPlayer {
         return;
       }
 
-      if (frameIdx !== lastRenderedFrame) {
-        this.currentFrame = frameIdx;
-        this._renderFrame(frameIdx);
-        lastRenderedFrame = frameIdx;
+      let shown = frameIdx;
+      while (shown > lastRenderedFrame && !this.frames[shown]) shown--;
+
+      if (shown > lastRenderedFrame) {
+        this.currentFrame = shown;
+        this._renderFrame(shown);
+        lastRenderedFrame = shown;
 
         // Înregistrăm poziția cursorului pe fiecare cadru (inclusiv când mâna stă pe nucleu)
         if (this.mode === 'standard' && this.hasPointer) {
           this.samples.push({
-            f: frameIdx,
+            f: shown,
             x: Math.round(this.lastX * 10) / 10,
             y: Math.round(this.lastY * 10) / 10,
           });
@@ -166,6 +213,11 @@ export class LoopPlayer {
     };
 
     this.rafId = requestAnimationFrame(tick);
+  }
+
+  destroy() {
+    this.stop();
+    this._closeStream();
   }
 
   stop() {
@@ -193,7 +245,7 @@ export function renderResponseCurve(canvas, curve, verdict) {
   ctx.fillStyle = '#050911';
   ctx.fillRect(0, 0, w, h);
 
-  const maxT = 5000;
+  const maxT = Math.max(5000, curve[curve.length - 1].t_ms);
   const maxDist = 220;
   const padL = 8, padR = 8, padT = 12, padB = 14;
   const plotW = w - padL - padR;
@@ -243,5 +295,5 @@ export function renderResponseCurve(canvas, curve, verdict) {
   ctx.font = '9px monospace';
   ctx.fillText('0s', padL, h - 3);
   ctx.fillText('Salturi nucleu (roșu) vs. Răspuns cursor', padL + 75, 10);
-  ctx.fillText('5s', w - 20, h - 3);
+  ctx.fillText(`${Math.round(maxT / 1000)}s`, w - 20, h - 3);
 }

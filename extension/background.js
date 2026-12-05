@@ -37,16 +37,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'LOOP_FETCH_CHALLENGE') {
     getApiBase()
-      .then((base) =>
-        fetch(`${base}/api/loop/challenge`, {
+      .then(async (base) => {
+        const r = await fetch(`${base}/api/loop/challenge`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ mode: msg.mode || 'standard' }),
-        })
-      )
-      .then(async (r) => {
+        });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
+        const data = await r.json();
+        data.stream_url = base.replace(/^http/, 'ws') + data.stream_path;
+        return data;
       })
       .then((data) => sendResponse({ ok: true, data }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
