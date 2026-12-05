@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Bucla 2080 — Anti-AI Shield",
+  "name": "Bucla 2080",
   "version": "3.0.0",
-  "description": "Verificare om vs. AI bazată pe percepție pură în mișcare (kinematogramă server-side) și buclă vizual-motorie.",
+  "description": "Checks that whoever submits a form is human, using a motion-based test.",
   "permissions": ["storage", "activeTab"],
   "host_permissions": ["<all_urls>"],
   "background": {

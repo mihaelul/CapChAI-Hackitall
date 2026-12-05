@@ -13,7 +13,7 @@ const trail = $('trail').getContext('2d');
 let player = null;
 
 const lab = {
-  state: 'loading', // loading | ready | running | verifying | done | error
+  state: 'loading',
   error: null,
   result: null,
   challengeId: null,
@@ -123,9 +123,9 @@ async function verify(payload) {
 }
 
 function showVerdict({ verdict, score, reasons = [], curve = [] }) {
-  const titles = { human: '✓ OM', retry: '⚠ LA LIMITĂ', bot: '✕ BOT' };
+  const titles = { human: 'OM', retry: 'LA LIMITĂ', bot: 'BOT' };
   $('verdict').className = verdict;
-  $('v-title').textContent = `${titles[verdict] || verdict} — scor ${score}/100`;
+  $('v-title').textContent = `${titles[verdict] || verdict}, scor ${score}/100`;
   $('v-reasons').innerHTML = '';
   for (const r of reasons) {
     const li = document.createElement('li');

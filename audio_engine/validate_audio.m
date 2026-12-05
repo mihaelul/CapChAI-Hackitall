@@ -2,7 +2,6 @@ function is_valid = validate_audio(user_answer, expected_answer)
     a = lower(strtrim(user_answer));
     b = lower(strtrim(expected_answer));
 
-    % Eliminam semnele de punctuatie uzuale
     a = regexprep(a, '[^a-z0-9 ]', '');
     b = regexprep(b, '[^a-z0-9 ]', '');
     a = regexprep(a, '\s+', ' ');
@@ -13,7 +12,6 @@ function is_valid = validate_audio(user_answer, expected_answer)
         return;
     end
 
-    % Calculam distanta Levenshtein intre raspuns si fraza secreta
     m = length(a);
     n = length(b);
     dp = zeros(m + 1, n + 1);
@@ -29,7 +27,6 @@ function is_valid = validate_audio(user_answer, expected_answer)
 
     similarity = 1 - (dp(m+1, n+1) / max(m, n));
 
-    % Acceptam daca mesajul este recunoscut in proportie de cel putin 80%
     if similarity >= 0.80
         is_valid = 1;
     else

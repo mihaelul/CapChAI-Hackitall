@@ -54,14 +54,14 @@
     shadow.innerHTML = `
       <link rel="stylesheet" href="${cssUrl}" />
       <div class="bm-backdrop">
-        <div class="bm-modal" role="dialog" aria-modal="true" aria-label="Bucla 2080 — Verificare Umană">
+        <div class="bm-modal" role="dialog" aria-modal="true" aria-label="Bucla 2080 check">
           <div class="bm-header">
             <div>
               <div id="bm-instr-top" class="bm-instr-small"></div>
               <div id="bm-instr-main" class="bm-instr-big"></div>
               <div id="bm-instr-sub" class="bm-instr-sub"></div>
             </div>
-            <button id="bm-close" type="button" class="bm-close" title="Anulează">✕</button>
+            <button id="bm-close" type="button" class="bm-close" title="Cancel">✕</button>
           </div>
 
           <div class="bm-stage">
@@ -70,17 +70,17 @@
               <div id="bm-start-overlay" class="bm-start-overlay">
                 <button id="bm-start-btn" data-testid="loop-start-btn" type="button" class="bm-anchor">
                   <span class="bm-checkbox"></span>
-                  <span id="bm-start-label" class="bm-anchor-label">Nu sunt robot</span>
+                  <span id="bm-start-label" class="bm-anchor-label">I'm not a robot</span>
                   <span class="bm-anchor-brand"><span class="bm-anchor-logo">◈</span>Bucla 2080</span>
                 </button>
               </div>
             </div>
 
             <div id="bm-audio-panel" style="display:none;flex-direction:column;gap:10px;padding:14px;background:rgba(15,23,42,0.75);border:1px solid #1e293b;border-radius:10px;">
-              <div style="font-size:12px;color:#cbd5e1;">Ascultă semnalul codificat sub-Nyquist și introdu fraza detectată:</div>
+              <div style="font-size:12px;color:#cbd5e1;">Listen to the recording and type what you hear:</div>
               <audio id="bm-audio-player" controls style="width:100%;height:36px;"></audio>
-              <input id="bm-audio-input" type="text" placeholder="Introdu fraza decodificată..." style="padding:9px 12px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:13px;outline:none;" />
-              <button id="bm-audio-submit" type="button" style="width:100%;padding:10px;border:none;border-radius:6px;background:#0891b2;color:#f8fafc;font-weight:600;cursor:pointer;">Verifică Răspunsul Audio</button>
+              <input id="bm-audio-input" type="text" placeholder="What did you hear?" style="padding:9px 12px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:13px;outline:none;" />
+              <button id="bm-audio-submit" type="button" style="width:100%;padding:10px;border:none;border-radius:6px;background:#0891b2;color:#f8fafc;font-weight:600;cursor:pointer;">Submit</button>
             </div>
 
             <div class="bm-progress-track"><div id="bm-progress" class="bm-progress-bar"></div></div>
@@ -95,25 +95,25 @@
             <canvas id="bm-curve" class="bm-curve-canvas bm-hidden"></canvas>
             <ul id="bm-verdict-reasons"></ul>
             <div id="bm-retry-bar" class="bm-retry-bar bm-hidden">
-              <button id="bm-retry-btn" data-testid="loop-retry-btn" type="button" class="bm-retry-btn">Încercare nouă</button>
+              <button id="bm-retry-btn" data-testid="loop-retry-btn" type="button" class="bm-retry-btn">Try again</button>
             </div>
           </div>
 
           <div class="bm-footer">
             <div class="bm-tools">
-              <button id="bm-reload" type="button" class="bm-icon" title="Challenge nou">
+              <button id="bm-reload" type="button" class="bm-icon" title="New challenge">
                 <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
               </button>
-              <button id="bm-mode-accessible" data-testid="mode-accessible" type="button" class="bm-icon" title="Mod accesibil: tasta SPACE">
+              <button id="bm-mode-accessible" data-testid="mode-accessible" type="button" class="bm-icon" title="Keyboard version">
                 <svg viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>
               </button>
-              <button id="bm-mode-standard" data-testid="mode-standard" type="button" class="bm-icon" title="Mod cu mouse-ul">
+              <button id="bm-mode-standard" data-testid="mode-standard" type="button" class="bm-icon" title="Mouse version">
                 <svg viewBox="0 0 24 24"><path d="M13 1.07V9h7c0-4.08-3.05-7.44-7-7.93zM4 15c0 4.42 3.58 8 8 8s8-3.58 8-8v-4H4v4zm7-13.93C7.05 1.56 4 4.92 4 9h7V1.07z"/></svg>
               </button>
-              <button id="bm-mode-audio" data-testid="mode-audio" type="button" class="bm-icon" title="Provocare audio">
+              <button id="bm-mode-audio" data-testid="mode-audio" type="button" class="bm-icon" title="Audio version">
                 <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
               </button>
-              <span class="bm-icon bm-info" title="Cercul există doar prin mișcare: textura lui alunecă invers față de fundal. Un singur cadru e doar zgomot.">
+              <span class="bm-icon bm-info" title="The circle is only visible while the image is moving.">
                 <svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
               </span>
             </div>
@@ -141,9 +141,9 @@
     shadow.getElementById('bm-audio-panel').style.display = isAud ? 'flex' : 'none';
 
     const texts = {
-      standard: ['Ține cursorul pe cercul', 'care apare doar din mișcare', 'Când sare, mergi după el.'],
-      accessible: ['Apasă tasta SPACE', 'de fiecare dată când cercul sare', 'Cercul apare doar din mișcare. Nu ai nevoie de mouse.'],
-      audio: ['Ascultă mesajul audio', 'și scrie fraza auzită', 'Bariera Nyquist (>8.15 kHz) maschează semnalul pentru urechea umană.'],
+      standard: ['Keep your cursor on the circle', 'that only shows up in motion', 'When it jumps, follow it.'],
+      accessible: ['Press SPACE', 'every time the circle jumps', 'The circle only shows up in motion. No mouse needed.'],
+      audio: ['Listen to the recording', 'and type what you hear', 'You can replay it as many times as you like.'],
     }[currentMode];
     shadow.getElementById('bm-instr-top').textContent = texts[0];
     shadow.getElementById('bm-instr-main').textContent = texts[1];
@@ -168,7 +168,6 @@
     shadow.getElementById('bm-verdict').classList.add('bm-hidden');
     shadow.getElementById('bm-progress').style.width = '0%';
 
-    // --- MODUL AUDIO (Octave / Capcana Nyquist) ---
     if (currentMode === 'audio') {
       const submitBtn = shadow.getElementById('bm-audio-submit');
       const inputEl = shadow.getElementById('bm-audio-input');
@@ -177,14 +176,14 @@
       inputEl.value = '';
       setTimer('');
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Se codifică sunetul pe server...';
+      submitBtn.textContent = 'Loading...';
 
       const resp = await chrome.runtime.sendMessage({ type: 'AUDIO_FETCH_CHALLENGE' });
       if (!resp?.ok) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Reîncearcă încărcarea audio';
+        submitBtn.textContent = 'Try again';
         shadow.getElementById('bm-hint').textContent =
-          `Serverul Audio nu răspunde (${resp?.error || 'offline'}).`;
+          `Couldn't load the audio (${resp?.error || 'offline'}).`;
         return;
       }
 
@@ -198,16 +197,15 @@
       audioEl.src = currentAudioUrl;
 
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Verifică Răspunsul Audio';
+      submitBtn.textContent = 'Submit';
       return;
     }
 
-    // --- MODUL VIZUAL (Bucla 2080) ---
     shadow.getElementById('bm-start-overlay').classList.remove('bm-hidden');
     const startBtn = shadow.getElementById('bm-start-btn');
     const startLabel = shadow.getElementById('bm-start-label');
     startBtn.disabled = true;
-    startLabel.textContent = 'Se generează...';
+    startLabel.textContent = 'Loading...';
     setTimer('');
 
     const resp = await chrome.runtime.sendMessage({
@@ -217,9 +215,9 @@
 
     if (!resp?.ok) {
       startBtn.disabled = false;
-      startLabel.textContent = 'Reîncearcă conectarea';
+      startLabel.textContent = 'Try again';
       shadow.getElementById('bm-hint').textContent =
-        `Serverul Bucla nu răspunde (${resp?.error || 'offline'}). Verifică URL-ul din popup.`;
+        `The server isn't responding (${resp?.error || 'offline'}). Check the address in the popup.`;
       currentChallenge = null;
       return;
     }
@@ -230,16 +228,16 @@
         const bar = shadow?.getElementById('bm-progress');
         if (bar) bar.style.width = `${pct}%`;
         const total = currentChallenge ? currentChallenge.frame_count / currentChallenge.fps : 5;
-        setTimer(`${(((100 - pct) / 100) * total).toFixed(1).replace('.', ',')} s`);
+        setTimer(`${(((100 - pct) / 100) * total).toFixed(1)} s`);
       },
       onError: (message) => {
         if (player?.running) player.stop();
         const hint = shadow?.getElementById('bm-hint');
-        if (hint) hint.textContent = `${message} Cere un challenge nou.`;
-        setTimer('Eroare', 'bot');
+        if (hint) hint.textContent = `${message} Click reload to try again.`;
+        setTimer('Error', 'bot');
       },
       onComplete: async (payload) => {
-        setTimer('Se verifică…');
+        setTimer('Checking…');
         const verifyResp = await chrome.runtime.sendMessage({
           type: 'LOOP_VERIFY',
           payload,
@@ -250,7 +248,7 @@
           showVerdict({
             verdict: 'retry',
             score: 0,
-            reasons: [`Eroare comunicare server: ${verifyResp?.error || 'unknown'}`],
+            reasons: [`Connection error: ${verifyResp?.error || 'unknown'}`],
             curve: [],
           });
         }
@@ -258,8 +256,8 @@
     });
 
     startBtn.disabled = false;
-    startLabel.textContent = 'Nu sunt robot';
-    setTimer(`${(currentChallenge.frame_count / currentChallenge.fps).toFixed(1).replace('.', ',')} s`);
+    startLabel.textContent = "I'm not a robot";
+    setTimer(`${(currentChallenge.frame_count / currentChallenge.fps).toFixed(1)} s`);
   }
 
   async function handleAudioSubmit() {
@@ -272,12 +270,12 @@
     const answer = inputEl.value.trim();
 
     if (!answer) {
-      shadow.getElementById('bm-hint').textContent = 'Introdu mai întâi textul mesajului.';
+      shadow.getElementById('bm-hint').textContent = 'Type what you heard first.';
       return;
     }
 
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Octave validează răspunsul...';
+    submitBtn.textContent = 'Checking...';
 
     const verifyResp = await chrome.runtime.sendMessage({
       type: 'AUDIO_VERIFY',
@@ -289,7 +287,7 @@
 
     currentAudioChallengeId = null;
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Verifică Răspunsul Audio';
+    submitBtn.textContent = 'Submit';
 
     if (verifyResp?.ok) {
       const ok = Boolean(verifyResp.data.valid);
@@ -303,7 +301,7 @@
       showVerdict({
         verdict: 'retry',
         score: 0,
-        reasons: [`Eroare server audio: ${verifyResp?.error || 'unknown'}`],
+        reasons: [`Verification error: ${verifyResp?.error || 'unknown'}`],
         curve: [],
       });
     }
@@ -313,16 +311,16 @@
     const box = shadow.getElementById('bm-verdict');
     box.className = `bm-verdict ${verdict}`;
     box.setAttribute('data-verdict', verdict);
-    setTimer({ human: 'Verificat', retry: 'Mai încearcă', bot: 'Respins' }[verdict] || 'Respins', verdict);
+    setTimer({ human: 'Verified', retry: 'Try again', bot: 'Rejected' }[verdict] || 'Rejected', verdict);
 
     const titles = {
-      human: '✓ VERIFICARE CONFIRMATĂ',
-      retry: '⚠ REZULTAT LA LIMITĂ — MAI ÎNCEARCĂ O DATĂ',
-      bot: '✕ VERIFICARE EȘUATĂ — BLOCAT',
+      human: "Done, you're verified.",
+      retry: 'Almost. Give it another try.',
+      bot: "We couldn't confirm you're human.",
     };
 
     shadow.getElementById('bm-verdict-title').textContent = titles[verdict] || titles.bot;
-    shadow.getElementById('bm-verdict-score').textContent = `Scor: ${score}/100`;
+    shadow.getElementById('bm-verdict-score').textContent = `Score: ${score}/100`;
     shadow.getElementById('bm-verdict-reasons').innerHTML = reasons.map((r) => `<li>${r}</li>`).join('');
 
     const curveCanvas = shadow.getElementById('bm-curve');

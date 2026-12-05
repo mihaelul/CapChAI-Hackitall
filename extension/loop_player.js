@@ -1,8 +1,3 @@
-/**
- * Player 60 FPS pentru cadrele binare 1-bit generate pe server și primite prin WebSocket,
- * fiecare abia cu câteva cadre înainte de momentul afișării.
- * Clientul nu cunoaște poziția nucleului și nici momentele salturilor.
- */
 
 function decodeBase64ToBytes(b64) {
   const bin = atob(b64);
@@ -29,7 +24,6 @@ export class LoopPlayer {
     this.frameCount = challenge.frame_count;
     this.mode = challenge.mode || 'standard';
 
-    // Canvas nativ la rezoluția grilei, scalat crisp 3x via CSS
     this.canvas.width = this.gridW;
     this.canvas.height = this.gridH;
     this.canvas.style.width = `${this.gridW * this.scale}px`;
@@ -58,7 +52,6 @@ export class LoopPlayer {
     this._onPointerMove = this._handlePointer.bind(this);
     this._onKeyDown = this._handleKeyDown.bind(this);
 
-    // Desenează primul cadru (zgomot pur static) înainte de pornire
     this._renderFrame(0);
   }
 
@@ -73,10 +66,10 @@ export class LoopPlayer {
         if (idx > this.latestReceived) this.latestReceived = idx;
       }
     };
-    this.ws.onerror = () => this._failStream('Conexiunea de stream cu serverul a eșuat.');
+    this.ws.onerror = () => this._failStream('Lost the connection to the server.');
     this.ws.onclose = (ev) => {
       if (ev.code !== 1000 && this.latestReceived < this.frameCount - 1) {
-        this._failStream(`Stream închis de server (cod ${ev.code}).`);
+        this._failStream(`The server closed the connection (code ${ev.code}).`);
       }
     };
   }
@@ -96,7 +89,6 @@ export class LoopPlayer {
     const packed = this.frames[frameIdx];
     const totalPixels = this.gridW * this.gridH;
 
-    // Contrast moderat, sigur vizual (slate închis vs. slate deschis, fără alb/negru strident)
     for (let p = 0; p < totalPixels; p++) {
       const byte = packed[p >> 3];
       const bit = (byte >> (7 - (p & 7))) & 1;
@@ -144,7 +136,7 @@ export class LoopPlayer {
   start(initialClientPos = null) {
     if (this.running) return;
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      this._failStream('Stream-ul nu este conectat încă.');
+      this._failStream('Not connected to the server yet.');
       return;
     }
     this.ws.send(JSON.stringify({ type: 'start' }));
@@ -197,7 +189,6 @@ export class LoopPlayer {
         this._renderFrame(shown);
         lastRenderedFrame = shown;
 
-        // Înregistrăm poziția cursorului pe fiecare cadru (inclusiv când mâna stă pe nucleu)
         if (this.mode === 'standard' && this.hasPointer) {
           this.samples.push({
             f: shown,
@@ -232,9 +223,6 @@ export class LoopPlayer {
   }
 }
 
-/**
- * Desenează curba distanței față de nucleu în timp + liniile verticale ale salturilor.
- */
 export function renderResponseCurve(canvas, curve, verdict) {
   if (!canvas || !curve || curve.length < 2) return;
   const ctx = canvas.getContext('2d');
@@ -251,12 +239,10 @@ export function renderResponseCurve(canvas, curve, verdict) {
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
-  // Zona de captură a țintei (dist <= 55px)
   const capY = padT + plotH * (1 - 55 / maxDist);
   ctx.fillStyle = 'rgba(16, 185, 129, 0.09)';
   ctx.fillRect(padL, capY, plotW, padT + plotH - capY);
 
-  // Linii verticale pentru momentele salturilor secrete
   ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
   ctx.setLineDash([3, 3]);
   ctx.lineWidth = 1;
@@ -271,7 +257,6 @@ export function renderResponseCurve(canvas, curve, verdict) {
   }
   ctx.setLineDash([]);
 
-  // Curba distanței față de nucleu
   ctx.strokeStyle = verdict === 'human' ? '#10b981' : verdict === 'retry' ? '#f59e0b' : '#f43f5e';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -290,10 +275,9 @@ export function renderResponseCurve(canvas, curve, verdict) {
   }
   ctx.stroke();
 
-  // Etichete discrete
   ctx.fillStyle = '#71717a';
   ctx.font = '9px monospace';
   ctx.fillText('0s', padL, h - 3);
-  ctx.fillText('Salturi nucleu (roșu) vs. Răspuns cursor', padL + 75, 10);
+  ctx.fillText('Jumps (red) and cursor distance', padL + 75, 10);
   ctx.fillText(`${Math.round(maxT / 1000)}s`, w - 20, h - 3);
 }

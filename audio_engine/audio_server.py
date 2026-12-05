@@ -17,7 +17,6 @@ SOUNDS_DIR = BASE_DIR / "sounds"
 TMP_DIR = BASE_DIR / "tmp_encoded"
 TMP_DIR.mkdir(exist_ok=True)
 
-# Textele reale rostite in fisierele .wav (raman strict pe server)
 SECRET_TRANSCRIPTS = {
     "mesaj_secret.wav": "pahar",
     "mesaj_secret2.wav": "doza",
@@ -82,7 +81,7 @@ def create_audio_challenge():
         if (SOUNDS_DIR / fname).exists()
     ]
     if not available_files:
-        raise HTTPException(status_code=500, detail="Nu s-au găsit fișierele .wav în audio_engine/sounds/")
+        raise HTTPException(status_code=500, detail="No .wav files found in audio_engine/sounds/")
 
     chosen_wav = random.choice(available_files)
     key_seed = secrets.randbelow(2**31 - 1)
@@ -113,9 +112,9 @@ def create_audio_challenge():
 def verify_audio_challenge(req: AudioVerifyRequest):
     session = AUDIO_SESSIONS.get(req.challenge_id)
     if not session:
-        raise HTTPException(status_code=404, detail="Sesiune audio inexistentă sau expirată.")
+        raise HTTPException(status_code=404, detail="Audio session not found or expired.")
     if session["used"]:
-        raise HTTPException(status_code=409, detail="Sesiune audio deja consumată (single-use).")
+        raise HTTPException(status_code=409, detail="Audio session already used.")
 
     session["used"] = True
 
@@ -124,7 +123,7 @@ def verify_audio_challenge(req: AudioVerifyRequest):
             "valid": False,
             "verdict": "failed",
             "score": 0,
-            "reasons": ["Timpul alocat provocării audio a expirat."],
+            "reasons": ["Time ran out."],
         }
 
     is_valid = _call_octave_validate(req.answer, session["expected_answer"])
@@ -133,14 +132,13 @@ def verify_audio_challenge(req: AudioVerifyRequest):
         "verdict": "verified" if is_valid else "failed",
         "score": 95 if is_valid else 10,
         "reasons": [
-            "Mesaj acustic decodificat corect din banda sub-Nyquist."
+            "Correct answer."
             if is_valid
-            else "Transcrierea nu corespunde mesajului codificat."
+            else "The answer doesn't match."
         ],
     }
 
 
-# Permite rularea si ca server complet separat (ex: pe portul 8001)
 app = FastAPI(title="Pro-AI / Anti-Human Audio Challenge Server")
 app.add_middleware(
     CORSMiddleware,

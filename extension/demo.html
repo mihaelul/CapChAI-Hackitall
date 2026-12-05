@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ro">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AETHER-VAULT 2080 — Protected Citizen Portal</title>
+  <title>AETHER-VAULT 2080</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -93,30 +93,30 @@
     <div class="top">
       <div>
         <h1>AETHER-VAULT 2080</h1>
-        <p class="sub">Transfer Securizat & Rezervare Acces VIP</p>
+        <p class="sub">Transfers and bookings</p>
       </div>
-      <span class="pill">🛡 BIO-SHIELD PROTECTED</span>
+      <span class="pill">Protected by Bucla 2080</span>
     </div>
 
     <form id="vault-form">
       <div class="field">
-        <label for="recipient">Destinatar / Citizen ID</label>
+        <label for="recipient">Recipient</label>
         <input id="recipient" name="recipient" type="text" value="CITIZEN-RO-8841" required />
       </div>
 
       <div class="field">
-        <label for="action-type">Operațiune Critică</label>
+        <label for="action-type">Action</label>
         <select id="action-type" name="action_type">
-          <option value="ticket">Rezervare Bilet Concert (Anti-Scalper)</option>
-          <option value="transfer">Transfer 2,500 AETH Credits</option>
+          <option value="ticket">Book a concert ticket</option>
+          <option value="transfer">Transfer 2,500 credits</option>
         </select>
       </div>
 
-      <button type="submit" class="btn">Autorizează Operațiunea</button>
+      <button type="submit" class="btn">Submit</button>
     </form>
 
     <div id="receipt-box" class="receipt">
-      <strong>✓ TRANZACȚIE EXECUTATĂ CU SUCCES</strong>
+      <strong>Done</strong>
       <p id="receipt-detail" style="margin-top:6px;font-family:monospace;font-size:11px;"></p>
     </div>
   </div>

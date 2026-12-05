@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ro">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <style>
@@ -68,43 +68,43 @@
 <body>
   <div class="header">
     <div>
-      <div class="tag">Bucla 2080 · Server-Authoritative</div>
-      <h1>Anti-AI Shield</h1>
+      <div class="tag">Extension</div>
+      <h1>Bucla 2080</h1>
     </div>
     <div id="status-dot" class="dot"></div>
   </div>
 
   <div class="row">
-    <span>Protecție Formulare Web</span>
+    <span>Protect forms</span>
     <input id="toggle-shield" type="checkbox" checked />
   </div>
 
   <div class="row">
-    <span>Mod Verificare</span>
+    <span>Check type</span>
     <select id="select-mode">
-      <option value="standard">🎯 Urmărire Nucleu</option>
-      <option value="accessible">⌨️ Accesibil (SPACE)</option>
+      <option value="standard">Mouse</option>
+      <option value="accessible">Keyboard (SPACE)</option>
     </select>
   </div>
 
   <div class="col">
-    <label for="input-api">SERVER API URL</label>
+    <label for="input-api">Server address</label>
     <input id="input-api" class="url-input" type="text" placeholder="http://127.0.0.1:8000" />
   </div>
 
   <div class="stats">
     <div class="stat-box">
       <div id="stat-humans" class="stat-val green">0</div>
-      <div class="stat-lbl">Oameni Verificați</div>
+      <div class="stat-lbl">Humans</div>
     </div>
     <div class="stat-box">
       <div id="stat-bots" class="stat-val red">0</div>
-      <div class="stat-lbl">Boți Blocați</div>
+      <div class="stat-lbl">Bots blocked</div>
     </div>
   </div>
 
-  <button id="btn-open-portal" class="btn-primary">Deschide Portalul Securizat ↗</button>
-  <button id="btn-trigger-now" class="btn-secondary">Verifică Pagina Curentă</button>
+  <button id="btn-open-portal" class="btn-primary">Open demo page</button>
+  <button id="btn-trigger-now" class="btn-secondary">Test on this page</button>
 
   <script src="popup.js"></script>
 </body>
