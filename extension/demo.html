@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AETHER-VAULT 2080 — Protected Citizen Portal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #04060a;
+      background-image:
+        radial-gradient(circle at 20% 15%, rgba(0, 240, 255, 0.08), transparent 45%),
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 30px 30px, 30px 30px;
+      color: #f4f4f5;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: rgba(11, 16, 26, 0.94);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85);
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+    .pill {
+      font-family: monospace;
+      font-size: 10px;
+      color: #10b981;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    h1 { font-size: 20px; font-weight: 800; }
+    p.sub { font-size: 12px; color: #a1a1aa; margin-top: 4px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 11px; font-family: monospace; color: #67e8f9; margin-bottom: 6px; text-transform: uppercase; }
+    input, select {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: #04060a;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 14px;
+    }
+    .btn {
+      width: 100%;
+      padding: 13px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(90deg, #00f0ff, #10b981);
+      color: #04060a;
+      font-weight: 800;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    .receipt {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.45);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: #a7f3d0;
+      font-size: 12px;
+      display: none;
+    }
+    .receipt.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div>
+        <h1>AETHER-VAULT 2080</h1>
+        <p class="sub">Transfer Securizat & Rezervare Acces VIP</p>
+      </div>
+      <span class="pill">🛡 BIO-SHIELD PROTECTED</span>
+    </div>
+
+    <form id="vault-form">
+      <div class="field">
+        <label for="recipient">Destinatar / Citizen ID</label>
+        <input id="recipient" name="recipient" type="text" value="CITIZEN-RO-8841" required />
+      </div>
+
+      <div class="field">
+        <label for="action-type">Operațiune Critică</label>
+        <select id="action-type" name="action_type">
+          <option value="ticket">Rezervare Bilet Concert (Anti-Scalper)</option>
+          <option value="transfer">Transfer 2,500 AETH Credits</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn">Autorizează Operațiunea</button>
+    </form>
+
+    <div id="receipt-box" class="receipt">
+      <strong>✓ TRANZACȚIE EXECUTATĂ CU SUCCES</strong>
+      <p id="receipt-detail" style="margin-top:6px;font-family:monospace;font-size:11px;"></p>
+    </div>
+  </div>
+
+  <script src="content.js"></script>
+  <script src="demo.js"></script>
+</body>
+</html>

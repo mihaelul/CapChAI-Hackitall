@@ -1,0 +1,254 @@
+(async () => {
+  const { LoopPlayer, renderResponseCurve } = await import(
+    chrome.runtime.getURL('loop_player.js')
+  );
+
+  let hostEl = null;
+  let shadow = null;
+  let player = null;
+  let currentChallenge = null;
+  let currentMode = 'standard';
+  let pendingForm = null;
+
+  function loadSettings() {
+    return new Promise((resolve) => {
+      chrome.storage.local.get(['shieldEnabled', 'preferredMode'], (data) => {
+        currentMode = data.preferredMode === 'accessible' ? 'accessible' : 'standard';
+        resolve(data.shieldEnabled !== false);
+      });
+    });
+  }
+
+  function destroyGate() {
+    if (player) {
+      player.stop();
+      player = null;
+    }
+    if (hostEl) {
+      hostEl.remove();
+      hostEl = null;
+      shadow = null;
+    }
+  }
+
+  async function buildGateUI() {
+    if (hostEl) destroyGate();
+
+    hostEl = document.createElement('div');
+    hostEl.id = 'bucla-2080-gate';
+    hostEl.setAttribute('data-testid', 'bucla-gate');
+    shadow = hostEl.attachShadow({ mode: 'open' });
+
+    const cssUrl = chrome.runtime.getURL('overlay.css');
+    shadow.innerHTML = `
+      <link rel="stylesheet" href="${cssUrl}" />
+      <div class="bm-backdrop">
+        <div class="bm-modal" role="dialog" aria-modal="true" aria-label="Bucla 2080 — Verificare Umană">
+          <div class="bm-header">
+            <div>
+              <span class="bm-badge">◈ BUCLA 2080 · PERCEPȚIE + CAUZALITATE</span>
+              <h2 class="bm-title">Verificare <span>Biologică</span></h2>
+            </div>
+            <button id="bm-close" type="button" class="bm-close" title="Anulează">✕</button>
+          </div>
+
+          <div class="bm-modes">
+            <button id="bm-mode-standard" data-testid="mode-standard" type="button" class="bm-mode-btn">🎯 Urmărire Nucleu</button>
+            <button id="bm-mode-accessible" data-testid="mode-accessible" type="button" class="bm-mode-btn">⌨️ Accesibil (Tasta SPACE)</button>
+          </div>
+
+          <div class="bm-stage">
+            <div class="bm-canvas-wrap">
+              <canvas id="bm-canvas" data-testid="loop-canvas" class="bm-canvas"></canvas>
+              <div id="bm-start-overlay" class="bm-start-overlay">
+                <div id="bm-overlay-msg" style="font-size:12px;color:#e2e8f0;max-width:300px;"></div>
+                <button id="bm-start-btn" data-testid="loop-start-btn" type="button" class="bm-start-btn">Pornește (5s)</button>
+              </div>
+            </div>
+            <div class="bm-progress-track"><div id="bm-progress" class="bm-progress-bar"></div></div>
+            <div id="bm-hint" class="bm-hint"></div>
+          </div>
+
+          <div id="bm-verdict" data-testid="loop-verdict" class="bm-verdict bm-hidden">
+            <div class="bm-verdict-head">
+              <span id="bm-verdict-title"></span>
+              <span id="bm-verdict-score"></span>
+            </div>
+            <canvas id="bm-curve" class="bm-curve-canvas bm-hidden"></canvas>
+            <ul id="bm-verdict-reasons"></ul>
+            <div id="bm-retry-bar" class="bm-retry-bar bm-hidden">
+              <button id="bm-retry-btn" data-testid="loop-retry-btn" type="button" class="bm-retry-btn">↻ Încercare nouă</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.documentElement.appendChild(hostEl);
+    bindEvents();
+    await fetchNewChallenge();
+  }
+
+  function updateModeUI() {
+    const isStd = currentMode === 'standard';
+    shadow.getElementById('bm-mode-standard').className = `bm-mode-btn ${isStd ? 'active' : ''}`;
+    shadow.getElementById('bm-mode-accessible').className = `bm-mode-btn ${!isStd ? 'active' : ''}`;
+    shadow.getElementById('bm-overlay-msg').textContent = isStd
+      ? 'Vei vedea un cerc care există doar din mișcare. Ține cursorul pe el și urmărește-l când sare.'
+      : 'Vei vedea un cerc care există doar din mișcare. Apasă tasta SPACE de fiecare dată când îl vezi sărind.';
+    shadow.getElementById('bm-hint').textContent = isStd
+      ? 'Ține cursorul în nucleul în mișcare timp de 5 secunde.'
+      : 'Apasă SPACE la fiecare salt al nucleului (fără precizie de mouse).';
+  }
+
+  async function fetchNewChallenge() {
+    if (player) {
+      player.stop();
+      player = null;
+    }
+    updateModeUI();
+    shadow.getElementById('bm-verdict').classList.add('bm-hidden');
+    shadow.getElementById('bm-progress').style.width = '0%';
+    shadow.getElementById('bm-start-overlay').classList.remove('bm-hidden');
+
+    const startBtn = shadow.getElementById('bm-start-btn');
+    startBtn.disabled = true;
+    startBtn.textContent = 'Se generează pe server...';
+
+    const resp = await chrome.runtime.sendMessage({
+      type: 'LOOP_FETCH_CHALLENGE',
+      mode: currentMode,
+    });
+
+    if (!resp?.ok) {
+      startBtn.disabled = false;
+      startBtn.textContent = 'Reîncearcă conectarea';
+      shadow.getElementById('bm-hint').textContent =
+        `Serverul Bucla nu răspunde (${resp?.error || 'offline'}). Verifică URL-ul din popup.`;
+      currentChallenge = null;
+      return;
+    }
+
+    currentChallenge = resp.data;
+    player = new LoopPlayer(shadow.getElementById('bm-canvas'), currentChallenge, {
+      onProgress: (pct) => {
+        const bar = shadow?.getElementById('bm-progress');
+        if (bar) bar.style.width = `${pct}%`;
+      },
+      onComplete: async (payload) => {
+        shadow.getElementById('bm-hint').textContent = 'Serverul evaluează bucla vizual-motorie...';
+        const verifyResp = await chrome.runtime.sendMessage({
+          type: 'LOOP_VERIFY',
+          payload,
+        });
+        if (verifyResp?.ok) {
+          showVerdict(verifyResp.data);
+        } else {
+          showVerdict({
+            verdict: 'retry',
+            score: 0,
+            reasons: [`Eroare comunicare server: ${verifyResp?.error || 'unknown'}`],
+            curve: [],
+          });
+        }
+      },
+    });
+
+    startBtn.disabled = false;
+    startBtn.textContent = 'Pornește (5s)';
+  }
+
+  function showVerdict({ verdict, score, reasons = [], curve = [] }) {
+    const box = shadow.getElementById('bm-verdict');
+    box.className = `bm-verdict ${verdict}`;
+    box.setAttribute('data-verdict', verdict);
+
+    const titles = {
+      human: '✓ VERIFICARE UMANĂ CONFIRMATĂ',
+      retry: '⚠ REZULTAT LA LIMITĂ — MAI ÎNCEARCĂ O DATĂ',
+      bot: '✕ ENTITATE NON-UMANĂ BLOCATĂ',
+    };
+
+    shadow.getElementById('bm-verdict-title').textContent = titles[verdict] || titles.bot;
+    shadow.getElementById('bm-verdict-score').textContent = `Scor: ${score}/100`;
+    shadow.getElementById('bm-verdict-reasons').innerHTML = reasons.map((r) => `<li>${r}</li>`).join('');
+
+    const curveCanvas = shadow.getElementById('bm-curve');
+    if (curve && curve.length > 2) {
+      curveCanvas.classList.remove('bm-hidden');
+      renderResponseCurve(curveCanvas, curve, verdict);
+    } else {
+      curveCanvas.classList.add('bm-hidden');
+    }
+
+    shadow.getElementById('bm-retry-bar').classList.toggle('bm-hidden', verdict === 'human');
+    chrome.runtime.sendMessage({ type: 'RECORD_VERDICT', verdict });
+
+    if (verdict === 'human') {
+      setTimeout(() => {
+        const formToSubmit = pendingForm;
+        pendingForm = null;
+        destroyGate();
+        if (formToSubmit) {
+          formToSubmit.dataset.buclaVerified = 'true';
+          formToSubmit.requestSubmit ? formToSubmit.requestSubmit() : formToSubmit.submit();
+        }
+      }, 1500);
+    }
+  }
+
+  function bindEvents() {
+    shadow.getElementById('bm-close').addEventListener('click', () => {
+      pendingForm = null;
+      destroyGate();
+    });
+
+    shadow.getElementById('bm-mode-standard').addEventListener('click', () => {
+      if (currentMode === 'standard') return;
+      currentMode = 'standard';
+      fetchNewChallenge();
+    });
+
+    shadow.getElementById('bm-mode-accessible').addEventListener('click', () => {
+      if (currentMode === 'accessible') return;
+      currentMode = 'accessible';
+      fetchNewChallenge();
+    });
+
+    shadow.getElementById('bm-start-btn').addEventListener('click', (e) => {
+      if (!currentChallenge || !player) {
+        fetchNewChallenge();
+        return;
+      }
+      shadow.getElementById('bm-start-overlay').classList.add('bm-hidden');
+      player.start({ x: e.clientX, y: e.clientY });
+    });
+
+    shadow.getElementById('bm-retry-btn').addEventListener('click', () => fetchNewChallenge());
+  }
+
+  document.addEventListener(
+    'submit',
+    async (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      if (form.dataset.buclaVerified === 'true') return;
+
+      const enabled = await loadSettings();
+      if (!enabled) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      pendingForm = form;
+      await buildGateUI();
+    },
+    true
+  );
+
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === 'MANUAL_TRIGGER_GATE') {
+      pendingForm = null;
+      loadSettings().then(() => buildGateUI());
+    }
+  });
+})();
