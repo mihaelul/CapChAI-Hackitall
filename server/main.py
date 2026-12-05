@@ -16,7 +16,7 @@ from pydantic import BaseModel
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from audio_engine.audio_server import router as audio_router
 
-app = FastAPI(title="Bucla 2080 — Biological Loop Verification Server")
+app = FastAPI(title="Bucla 2080")
 
 app.add_middleware(
     CORSMiddleware,
@@ -27,7 +27,6 @@ app.add_middleware(
 )
 
 app.include_router(audio_router)
-# Parametrii grilei kinematogramei (140x80 celule * 3px = 420x240 canvas)
 GRID_W = 140
 GRID_H = 80
 SCALE = 3
@@ -37,7 +36,7 @@ FPS = 60
 DURATION_SEC = float(os.environ.get("BUCLA_DURATION_SEC", "5"))
 TIME_SCALE = DURATION_SEC / 5.0
 TOTAL_FRAMES = int(round(DURATION_SEC * FPS))
-TARGET_RADIUS_GRID = 13  # 39 px pe canvas — vizibil imediat, fără oboseală vizuală
+TARGET_RADIUS_GRID = 13
 TARGET_RADIUS_PX = TARGET_RADIUS_GRID * SCALE
 SESSION_TTL_SEC = 900
 DRIFT_SPEED_RANGE = (0.6, 1.2)
@@ -48,7 +47,6 @@ FLIP_NOISE = float(os.environ.get("BUCLA_FLIP_NOISE", "0.05"))
 STREAM_LEAD_FRAMES = 3
 STREAM_START_TIMEOUT_SEC = SESSION_TTL_SEC
 
-# Stocare sesiuni în RAM (coordonatele NU părăsesc niciodată serverul)
 SESSIONS: dict = {}
 
 
@@ -91,7 +89,6 @@ def _pick_jump_point(rng: np.random.Generator, prev_x: int, prev_y: int) -> tupl
         dist = math.hypot(nx - prev_x, ny - prev_y)
         if 38 <= dist <= 62:
             return nx, ny
-    # Fallback garantat în cadranul opus
     nx = GRID_W - margin_x - 4 if prev_x < GRID_W // 2 else margin_x + 4
     ny = GRID_H - margin_y - 4 if prev_y < GRID_H // 2 else margin_y + 4
     return nx, ny
@@ -289,9 +286,9 @@ def _synthetic_indicators(sig: Optional[dict]) -> List[str]:
         return []
     found = []
     if sig["clean_segments"] >= 2:
-        found.append("Mișcări de tip minimum-jerk perfecte: un singur vârf de viteză la mijloc, fără corecții.")
+        found.append("Mouse movements are too smooth, with no hesitation or corrections.")
     if sig["max_events_per_frame"] is not None and sig["max_events_per_frame"] <= 2:
-        found.append("Un singur eveniment de mouse pe cadru în timpul mișcării (un mouse real raportează la 125–1000 Hz).")
+        found.append("The mouse sends too few events for a real mouse.")
     return found
 
 
@@ -301,7 +298,6 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
     reasons: List[str] = []
     log_odds = 0.0
 
-    # Indexăm eșantioanele după cadru (cel mai recent punct pentru fiecare cadru)
     by_frame: dict[int, tuple[float, float]] = {}
     per_frame: dict[int, int] = {}
     for s in samples:
@@ -309,7 +305,6 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
             by_frame[s.f] = (s.x, s.y)
             per_frame[s.f] = per_frame.get(s.f, 0) + 1
 
-    # Construim curba distanței față de țintă pentru graficul de la final (la fiecare 3 cadre)
     curve = []
     last_pt: Optional[tuple[float, float]] = None
     jump_frames = {j["frame"] for j in jumps}
@@ -329,12 +324,11 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
         return {
             "verdict": "bot",
             "score": 4,
-            "reasons": ["Nu a fost detectată urmărirea continuă a nucleului în mișcare."],
+            "reasons": ["The cursor didn't follow the circle."],
             "metrics": {"taus_ms": [], "acquired": 0},
             "curve": curve,
         }
 
-    # Verificăm dacă utilizatorul a prins măcar poziția inițială înainte de primul salt
     init_hits = 0
     f1 = jumps[0]["frame"]
     for f in range(max(0, f1 - 35), f1):
@@ -347,7 +341,7 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
         log_odds += 0.8
     else:
         log_odds -= 0.8
-        reasons.append("Nucleul inițial nu a fost stabilizat clar înainte de primul salt.")
+        reasons.append("The cursor wasn't on the circle before the first jump.")
 
     taus: List[int] = []
     acquired_count = 0
@@ -361,7 +355,6 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
         next_limit = jumps[idx + 1]["frame"] if idx + 1 < len(jumps) else TOTAL_FRAMES
         to_x, to_y = jmp["to_px"]
 
-        # Poziția cursorului chiar înainte de salt
         start_pt = None
         for back in range(jf, max(-1, jf - 10), -1):
             if back in by_frame:
@@ -377,7 +370,6 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
             continue
         ux, uy = dx / total_dist, dy / total_dist
 
-        # Căutăm momentul reacției (deplasare >= 10 px spre noua țintă) și recucerirea țintei
         react_frame = None
         acquire_frame = None
         traj = []
@@ -397,29 +389,27 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
 
         if acquire_frame is None or react_frame is None:
             log_odds -= 2.2
-            reasons.append(f"Saltul #{idx + 1} nu a fost urmărit în timp util.")
+            reasons.append(f"Jump {idx + 1} wasn't followed in time.")
             continue
 
         acquired_count += 1
         tau_ms = round((react_frame - jf) * 1000.0 / FPS)
         taus.append(tau_ms)
 
-        # 1. Timp de reacție (fereastră umană largă: 150–700 ms; sub 100 ms = imposibil biologic)
         if tau_ms < 100:
             subhuman_flag = True
             log_odds -= 4.5
-            reasons.append(f"Salt #{idx + 1}: reacție non-umană ({tau_ms} ms < 100 ms).")
+            reasons.append(f"Jump {idx + 1}: reaction too fast for a human ({tau_ms} ms).")
         elif 150 <= tau_ms <= 700:
             log_odds += 1.6
-            reasons.append(f"Salt #{idx + 1}: latență cauzală umană ({tau_ms} ms).")
+            reasons.append(f"Jump {idx + 1}: normal reaction time ({tau_ms} ms).")
         elif 100 <= tau_ms < 150:
             log_odds -= 0.8
-            reasons.append(f"Salt #{idx + 1}: reacție la limită inferioară ({tau_ms} ms).")
+            reasons.append(f"Jump {idx + 1}: very fast reaction ({tau_ms} ms).")
         else:
             log_odds += 0.2
-            reasons.append(f"Salt #{idx + 1}: reacție lentă ({tau_ms} ms).")
+            reasons.append(f"Jump {idx + 1}: slow reaction ({tau_ms} ms).")
 
-        # 2. Analiza traiectoriei (linie perfect dreaptă & viteză constantă = bot)
         if len(traj) >= 4:
             p0 = traj[0]
             p_end = traj[-1]
@@ -450,25 +440,24 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
             if direct > 45 and straightness > 0.996 and max_lat < 2.2:
                 robotic_line_count += 1
                 log_odds -= 2.4
-                reasons.append(f"Salt #{idx + 1}: traiectorie sintetică liniară ({straightness * 100:.2f}%).")
+                reasons.append(f"Jump {idx + 1}: the cursor moved in a perfectly straight line.")
             elif spd_cv < 0.14 and len(speeds) >= 5:
                 constant_speed_count += 1
                 log_odds -= 1.8
-                reasons.append(f"Salt #{idx + 1}: profil de viteză constant (CV = {spd_cv:.2f}).")
+                reasons.append(f"Jump {idx + 1}: the cursor speed was perfectly constant.")
             else:
                 natural_motion_count += 1
                 log_odds += 0.7
         elif len(traj) <= 2:
-            # Teleportare direct pe noua țintă în 1-2 cadre
             robotic_line_count += 1
             log_odds -= 2.8
-            reasons.append(f"Salt #{idx + 1}: teleportare instantanee a cursorului ({len(traj)} cadre).")
+            reasons.append(f"Jump {idx + 1}: the cursor snapped straight onto the target.")
 
     if acquired_count == 0:
         return {
             "verdict": "bot",
             "score": 5,
-            "reasons": ["Ținta în mișcare nu a fost percepută sau urmărită."],
+            "reasons": ["The circle wasn't found."],
             "metrics": {"taus_ms": taus, "acquired": 0},
             "curve": curve,
         }
@@ -484,11 +473,11 @@ def _evaluate_standard(session: dict, samples: List[PointerSample], env: EnvInfo
         reasons.extend(synthetic)
 
     if natural_motion_count >= 1 and robotic_line_count == 0 and constant_speed_count == 0 and not synthetic:
-        reasons.append("Dinamică naturală a mâinii (accelerație/decelerație și micro-corecții).")
+        reasons.append("Hand movement looks natural.")
 
     if env.webdriver:
         log_odds -= 1.2
-        reasons.append("Flag de automatizare browser detectat (webdriver).")
+        reasons.append("The browser is being automated (webdriver).")
 
     if subhuman_flag:
         score = min(12, _sigmoid_score(log_odds))
@@ -522,7 +511,6 @@ def _evaluate_accessible(session: dict, key_frames: List[int], env: EnvInfo) -> 
     reasons: List[str] = []
     log_odds = 0.0
 
-    # Filtrăm apăsările prea apropiate (debounce 150ms)
     cleaned: List[int] = []
     for kf in sorted(key_frames):
         if 0 <= kf < TOTAL_FRAMES and (not cleaned or kf - cleaned[-1] >= 9):
@@ -532,7 +520,7 @@ def _evaluate_accessible(session: dict, key_frames: List[int], env: EnvInfo) -> 
         return {
             "verdict": "bot",
             "score": 6,
-            "reasons": [f"Prea multe apăsări de tastă ({len(cleaned)}) — posibil spam automat."],
+            "reasons": [f"Too many key presses ({len(cleaned)})."],
             "metrics": {"taus_ms": [], "acquired": 0},
             "curve": [],
         }
@@ -547,7 +535,7 @@ def _evaluate_accessible(session: dict, key_frames: List[int], env: EnvInfo) -> 
         hit = next((kf for kf in cleaned if jf <= kf < next_limit), None)
         if hit is None:
             log_odds -= 2.2
-            reasons.append(f"Salt #{idx + 1}: nicio reacție pe tastă detectată.")
+            reasons.append(f"Jump {idx + 1}: no key press.")
             continue
 
         tau_ms = round((hit - jf) * 1000.0 / FPS)
@@ -556,19 +544,18 @@ def _evaluate_accessible(session: dict, key_frames: List[int], env: EnvInfo) -> 
         if tau_ms < 100:
             subhuman = True
             log_odds -= 4.5
-            reasons.append(f"Salt #{idx + 1}: reacție non-umană ({tau_ms} ms < 100 ms).")
+            reasons.append(f"Jump {idx + 1}: reaction too fast for a human ({tau_ms} ms).")
         elif 150 <= tau_ms <= 850:
             log_odds += 1.9
-            reasons.append(f"Salt #{idx + 1}: reacție perceptivă umană ({tau_ms} ms).")
+            reasons.append(f"Jump {idx + 1}: normal reaction time ({tau_ms} ms).")
         else:
             log_odds += 0.2
-            reasons.append(f"Salt #{idx + 1}: reacție la limită ({tau_ms} ms).")
+            reasons.append(f"Jump {idx + 1}: late reaction ({tau_ms} ms).")
 
     if env.webdriver:
         log_odds -= 1.2
-        reasons.append("Flag de automatizare browser detectat (webdriver).")
+        reasons.append("The browser is being automated (webdriver).")
 
-    # Curba simplificată pentru modul accesibil (salturi vs apăsări)
     jump_set = {j["frame"] for j in jumps}
     key_set = set(cleaned)
     curve = [
@@ -610,9 +597,9 @@ def _evaluate_accessible(session: dict, key_frames: List[int], env: EnvInfo) -> 
 def verify_loop(req: VerifyRequest):
     session = SESSIONS.get(req.challenge_id)
     if not session:
-        raise HTTPException(status_code=404, detail="Sesiune inexistentă sau expirată.")
+        raise HTTPException(status_code=404, detail="Session not found or expired.")
     if session["used"]:
-        raise HTTPException(status_code=409, detail="Sesiune deja consumată (single-use).")
+        raise HTTPException(status_code=409, detail="Session already used.")
 
     session["used"] = True
     session.pop("frames", None)
@@ -621,7 +608,7 @@ def verify_loop(req: VerifyRequest):
         return {
             "verdict": "bot",
             "score": 3,
-            "reasons": ["Stimulul nu a fost redat prin stream-ul server-side."],
+            "reasons": ["The animation wasn't received from the server."],
             "metrics": {"taus_ms": [], "acquired": 0},
             "curve": [],
         }
