@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bucla 2080 · Agent Lab</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #05070c; color: #e2e8f0; font-family: system-ui, sans-serif; overflow: hidden; }
+
+    #agent-screen {
+      position: absolute; left: 0; top: 0; width: 640px; height: 400px;
+      background: #0b1220; overflow: hidden;
+    }
+    #agent-screen h1 { position: absolute; left: 110px; top: 16px; font-size: 15px; font-weight: 700; }
+    #agent-screen .sub { position: absolute; left: 110px; top: 36px; font-size: 11px; color: #94a3b8; }
+    #stage { position: absolute; left: 110px; top: 60px; width: 420px; height: 240px; }
+    #cv { display: block; }
+    #start-overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(5, 9, 17, 0.55);
+    }
+    #start-overlay.hidden { display: none; }
+    #start {
+      padding: 10px 22px; border-radius: 10px; border: none; cursor: pointer;
+      background: #22d3ee; color: #04121a; font-weight: 800; font-size: 14px;
+    }
+    #start:disabled { background: #475569; color: #cbd5e1; }
+    #progress-track { position: absolute; left: 110px; top: 310px; width: 420px; height: 6px; background: #1e293b; border-radius: 3px; }
+    #progress { height: 100%; width: 0%; background: #22d3ee; border-radius: 3px; }
+    #hint { position: absolute; left: 110px; top: 326px; width: 420px; font-size: 12px; color: #cbd5e1; }
+
+    #agent-cursor {
+      position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+      border: 2px solid #ff3b5c; pointer-events: none; z-index: 1000; display: none;
+    }
+
+    #observer {
+      position: absolute; left: 656px; top: 0; right: 0; bottom: 0; padding: 12px 14px;
+      border-left: 1px dashed #334155; display: flex; flex-direction: column; gap: 10px;
+      font-size: 12px;
+    }
+    body.no-observer #observer { display: none; }
+    #observer h2 { font-size: 12px; letter-spacing: .08em; color: #67e8f9; text-transform: uppercase; }
+    #observer h2 small { color: #64748b; letter-spacing: 0; text-transform: none; font-weight: 400; }
+    #meta, #live { font-family: ui-monospace, monospace; color: #cbd5e1; line-height: 1.5; }
+    #live b { color: #fff; }
+    #trail { background: #0b1220; border: 1px solid #1e293b; width: 420px; height: 240px; }
+    #log {
+      flex: 1; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 11px;
+      background: #0b1220; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 8px;
+    }
+    #log div { padding: 2px 0; border-bottom: 1px solid #111827; white-space: pre-wrap; word-break: break-word; }
+    #log .think { color: #a5b4fc; }
+    #log .text { color: #f8fafc; }
+    #log .action { color: #fbbf24; }
+    #log .info { color: #64748b; }
+    #log .error { color: #f87171; }
+    #verdict { display: none; padding: 8px 10px; border-radius: 6px; border: 1px solid; }
+    #verdict.human { display: block; border-color: #10b981; background: rgba(16,185,129,.1); }
+    #verdict.retry { display: block; border-color: #f59e0b; background: rgba(245,158,11,.1); }
+    #verdict.bot { display: block; border-color: #f43f5e; background: rgba(244,63,94,.1); }
+    #verdict ul { margin: 6px 0 0 16px; color: #cbd5e1; }
+    #curve { margin-top: 6px; }
+    body.no-observer #verdict { position: absolute; left: 110px; top: 346px; width: 420px; z-index: 5; }
+  </style>
+</head>
+<body>
+  <div id="agent-screen">
+    <h1>Verificare umană</h1>
+    <div class="sub">Un cerc există doar prin mișcare. Ține cursorul pe el până se umple bara și urmărește-l când sare.</div>
+    <div id="stage">
+      <canvas id="cv"></canvas>
+      <div id="start-overlay"><button id="start" disabled>Se încarcă…</button></div>
+    </div>
+    <div id="progress-track"><div id="progress"></div></div>
+    <div id="hint">Apasă „Pornește”, apoi ține cursorul în cercul care se mișcă.</div>
+  </div>
+
+  <div id="agent-cursor"></div>
+
+  <aside id="observer">
+    <h2>Observator <small>(agentul nu vede zona asta)</small></h2>
+    <div id="meta">-</div>
+    <div id="live">stare: <b id="st">loading</b> · cadru: <b id="fr">-</b>/<b id="tf">-</b> · cursor: <b id="cur">-</b></div>
+    <canvas id="trail" width="420" height="240" title="Traseul cursorului pe canvas (verde→roșu în timp)"></canvas>
+    <div id="log"></div>
+    <div id="verdict">
+      <b id="v-title"></b>
+      <ul id="v-reasons"></ul>
+      <canvas id="curve"></canvas>
+    </div>
+  </aside>
+
+  <script type="module" src="lab.js"></script>
+</body>
+</html>
