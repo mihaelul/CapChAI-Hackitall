@@ -1,0 +1,5 @@
+bio-mirror-2080/backend/.venv/
+__pycache__/
+*.py[cod]
+bio-mirror-2080/frontend/node_modules/
+bio-mirror-2080/frontend/dist/
