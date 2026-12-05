@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Oglinda Biologică 2080 — Anti-AI Shield",
+  "version": "1.0.0",
+  "description": "Protecție biometrică și psihoacustică în timp real împotriva agenților AI autonomi pe orice website.",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Oglinda Biologică 2080"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["overlay.css", "player.js", "telemetry.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

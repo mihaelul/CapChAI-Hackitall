@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 310px;
+      background: #04060a;
+      color: #f4f4f5;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      padding: 16px;
+      border: 1px solid rgba(0, 240, 255, 0.25);
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(0, 240, 255, 0.15);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+    .tag {
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: #00f0ff;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    h1 { font-size: 15px; font-weight: 800; letter-spacing: 0.03em; margin-top: 2px; }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+    }
+    .dot.off { background: #71717a; box-shadow: none; }
+    .row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #0b101a;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+    select, input[type="checkbox"] { cursor: pointer; }
+    select {
+      background: #04060a; color: #00f0ff;
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      border-radius: 6px; padding: 4px 8px; font-size: 11px;
+    }
+    .stats {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      margin-top: 12px;
+    }
+    .stat-box {
+      background: #0b101a; border-radius: 10px; padding: 10px;
+      text-align: center; border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .stat-val { font-size: 18px; font-weight: 800; font-family: monospace; }
+    .stat-lbl { font-size: 10px; color: #a1a1aa; margin-top: 2px; }
+    .green { color: #10b981; }
+    .red { color: #f43f5e; }
+    .btn-test {
+      width: 100%; margin-top: 12px; padding: 9px;
+      background: linear-gradient(90deg, #10b981, #00f0ff);
+      color: #04060a; font-weight: 800; font-size: 11px;
+      border: none; border-radius: 8px; cursor: pointer;
+      text-transform: uppercase; letter-spacing: 0.06em;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="tag">Protocol 2080 · Active Gate</div>
+      <h1>Oglinda Biologică</h1>
+    </div>
+    <div id="status-dot" class="dot"></div>
+  </div>
+
+  <div class="row">
+    <span>Protecție Formulare Web</span>
+    <input id="toggle-shield" type="checkbox" checked />
+  </div>
+
+  <div class="row">
+    <span>Senzor Implicit</span>
+    <select id="select-mode">
+      <option value="visual">👁️ Silent (60 FPS)</option>
+      <option value="audio">🎧 Audio Stereo</option>
+    </select>
+  </div>
+
+  <div class="row">
+    <span>Sursă Stimuli</span>
+    <select id="select-source">
+      <option value="offline">Local Engine (Offline)</option>
+      <option value="api">FastAPI Server (:8000)</option>
+    </select>
+  </div>
+
+  <div class="stats">
+    <div class="stat-box">
+      <div id="stat-humans" class="stat-val green">0</div>
+      <div class="stat-lbl">Oameni Verificați</div>
+    </div>
+    <div class="stat-box">
+      <div id="stat-bots" class="stat-val red">0</div>
+      <div class="stat-lbl">Boți AI Blocați</div>
+    </div>
+  </div>
+
+  <button id="btn-trigger-now" class="btn-test">Declanșează Test pe Pagina Curentă</button>
+
+  <script src="popup.js"></script>
+</body>
+</html>
