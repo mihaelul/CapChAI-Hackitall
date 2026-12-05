@@ -230,7 +230,7 @@ export function renderResponseCurve(canvas, curve, verdict) {
   const h = (canvas.height = 86);
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#050911';
+  ctx.fillStyle = '#f6f1e7';
   ctx.fillRect(0, 0, w, h);
 
   const maxT = Math.max(5000, curve[curve.length - 1].t_ms);
@@ -240,10 +240,10 @@ export function renderResponseCurve(canvas, curve, verdict) {
   const plotH = h - padT - padB;
 
   const capY = padT + plotH * (1 - 55 / maxDist);
-  ctx.fillStyle = 'rgba(16, 185, 129, 0.09)';
+  ctx.fillStyle = 'rgba(58, 143, 87, 0.12)';
   ctx.fillRect(padL, capY, plotW, padT + plotH - capY);
 
-  ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+  ctx.strokeStyle = 'rgba(204, 68, 51, 0.6)';
   ctx.setLineDash([3, 3]);
   ctx.lineWidth = 1;
   for (const pt of curve) {
@@ -257,7 +257,7 @@ export function renderResponseCurve(canvas, curve, verdict) {
   }
   ctx.setLineDash([]);
 
-  ctx.strokeStyle = verdict === 'human' ? '#10b981' : verdict === 'retry' ? '#f59e0b' : '#f43f5e';
+  ctx.strokeStyle = verdict === 'human' ? '#3a8f57' : verdict === 'retry' ? '#c98a16' : '#cc4433';
   ctx.lineWidth = 2;
   ctx.beginPath();
   let started = false;
@@ -275,8 +275,8 @@ export function renderResponseCurve(canvas, curve, verdict) {
   }
   ctx.stroke();
 
-  ctx.fillStyle = '#71717a';
-  ctx.font = '9px monospace';
+  ctx.fillStyle = '#736d64';
+  ctx.font = '10px system-ui, sans-serif';
   ctx.fillText('0s', padL, h - 3);
   ctx.fillText('Jumps (red) and cursor distance', padL + 75, 10);
   ctx.fillText(`${Math.round(maxT / 1000)}s`, w - 20, h - 3);

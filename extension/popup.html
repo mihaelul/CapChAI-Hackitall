@@ -6,81 +6,82 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       width: 320px;
-      background: #04060a;
-      color: #f4f4f5;
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      padding: 16px;
-      border: 1px solid rgba(0, 240, 255, 0.25);
+      background: #fffdf8;
+      color: #2d2a26;
+      font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+      padding: 18px;
     }
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid rgba(0, 240, 255, 0.15);
-      padding-bottom: 12px;
-      margin-bottom: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #e7e1d6;
     }
-    .tag { font-size: 9px; letter-spacing: 0.14em; color: #00f0ff; text-transform: uppercase; font-weight: 700; }
-    h1 { font-size: 15px; font-weight: 800; margin-top: 2px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: #10b981; box-shadow: 0 0 10px #10b981; }
-    .dot.off { background: #71717a; box-shadow: none; }
+    .tag { font-size: 12px; color: #736d64; }
+    h1 { font-size: 17px; font-weight: 700; margin-top: 2px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #3a8f57; }
+    .dot.off { background: #c9c2b6; }
     .row {
       display: flex; align-items: center; justify-content: space-between;
-      background: #0b101a; border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 10px; padding: 9px 12px; margin-bottom: 9px; font-size: 12px;
+      background: #fff; border: 1px solid #e7e1d6;
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px;
     }
     .col {
-      background: #0b101a; border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 10px; padding: 9px 12px; margin-bottom: 9px; font-size: 11px;
+      background: #fff; border: 1px solid #e7e1d6;
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px;
     }
-    .col label { display: block; color: #a1a1aa; margin-bottom: 5px; font-family: monospace; }
+    .col label { display: block; color: #736d64; margin-bottom: 6px; font-size: 12px; }
     .url-input {
-      width: 100%; background: #04060a; color: #67e8f9;
-      border: 1px solid rgba(0, 240, 255, 0.3); border-radius: 6px;
-      padding: 6px 8px; font-family: monospace; font-size: 11px;
+      width: 100%; background: #fff; color: #2d2a26;
+      border: 1px solid #e7e1d6; border-radius: 8px;
+      padding: 7px 9px; font-size: 12px; outline: none;
     }
+    .url-input:focus { border-color: #7c5cd6; }
     select {
-      background: #04060a; color: #00f0ff; border: 1px solid rgba(0, 240, 255, 0.35);
-      border-radius: 6px; padding: 4px 8px; font-size: 11px;
+      background: #fff; color: #2d2a26; border: 1px solid #e7e1d6;
+      border-radius: 8px; padding: 5px 8px; font-size: 12px;
     }
-    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    input[type="checkbox"] { accent-color: #7c5cd6; width: 16px; height: 16px; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
     .stat-box {
-      background: #0b101a; border-radius: 10px; padding: 9px;
-      text-align: center; border: 1px solid rgba(255, 255, 255, 0.06);
+      background: #f6f1e7; border-radius: 12px; padding: 10px; text-align: center;
     }
-    .stat-val { font-size: 18px; font-weight: 800; font-family: monospace; }
-    .stat-lbl { font-size: 10px; color: #a1a1aa; margin-top: 2px; }
-    .green { color: #10b981; }
-    .red { color: #f43f5e; }
+    .stat-val { font-size: 22px; font-weight: 700; }
+    .stat-lbl { font-size: 11px; color: #736d64; margin-top: 2px; }
+    .green { color: #3a8f57; }
+    .red { color: #cc4433; }
     .btn-primary {
-      width: 100%; margin-top: 10px; padding: 9px;
-      background: linear-gradient(90deg, #10b981, #00f0ff);
-      color: #04060a; font-weight: 800; font-size: 11px;
-      border: none; border-radius: 8px; cursor: pointer; text-transform: uppercase;
+      width: 100%; margin-top: 12px; padding: 10px;
+      background: #7c5cd6; color: #fff; font-weight: 600; font-size: 13px;
+      border: none; border-radius: 12px; cursor: pointer;
     }
+    .btn-primary:hover { background: #6546bf; }
     .btn-secondary {
-      width: 100%; margin-top: 8px; padding: 8px;
-      background: #0b101a; color: #00f0ff; border: 1px solid rgba(0, 240, 255, 0.3);
-      font-weight: 700; font-size: 11px; border-radius: 8px; cursor: pointer;
+      width: 100%; margin-top: 8px; padding: 9px;
+      background: #fff; color: #2d2a26; border: 1.5px solid #e7e1d6;
+      font-weight: 600; font-size: 13px; border-radius: 12px; cursor: pointer;
     }
+    .btn-secondary:hover { border-color: #2d2a26; }
   </style>
 </head>
 <body>
   <div class="header">
     <div>
-      <div class="tag">Extension</div>
+      <div class="tag">Keeping forms human</div>
       <h1>Bucla 2080</h1>
     </div>
     <div id="status-dot" class="dot"></div>
   </div>
 
   <div class="row">
-    <span>Protect forms</span>
+    <span>Ask before sending forms</span>
     <input id="toggle-shield" type="checkbox" checked />
   </div>
 
   <div class="row">
-    <span>Check type</span>
+    <span>Visual check uses</span>
     <select id="select-mode">
       <option value="standard">Mouse</option>
       <option value="accessible">Keyboard (SPACE)</option>
@@ -95,16 +96,16 @@
   <div class="stats">
     <div class="stat-box">
       <div id="stat-humans" class="stat-val green">0</div>
-      <div class="stat-lbl">Humans</div>
+      <div class="stat-lbl">Humans let in</div>
     </div>
     <div class="stat-box">
       <div id="stat-bots" class="stat-val red">0</div>
-      <div class="stat-lbl">Bots blocked</div>
+      <div class="stat-lbl">Bots turned away</div>
     </div>
   </div>
 
   <button id="btn-open-portal" class="btn-primary">Open demo page</button>
-  <button id="btn-trigger-now" class="btn-secondary">Test on this page</button>
+  <button id="btn-trigger-now" class="btn-secondary">Try it on this page</button>
 
   <script src="popup.js"></script>
 </body>
