@@ -9,7 +9,7 @@
 <body>
   <div class="bm-backdrop">
     <div class="bm-modal" role="dialog" aria-modal="true" aria-label="Quick human check">
-      <button id="bm-close" type="button" class="bm-close" title="Close" aria-label="Close">&#x2715;</button>
+      <button id="bm-leave" type="button" class="bm-leave">Leave this site</button>
 
       <div id="bm-screen-intro" class="bm-intro">
         <svg class="bm-robot" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="#2d2a26" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
@@ -36,7 +36,7 @@
             <span class="bm-choice-desc">Listen and type a word</span>
           </button>
         </div>
-        <p class="bm-small-print">Takes about 10 seconds.</p>
+        <p class="bm-small-print">Takes about 10 seconds. You have <span id="bm-tries-left">3 tries</span>.</p>
       </div>
 
       <div id="bm-screen-task" class="bm-hidden">
@@ -81,6 +81,7 @@
           </div>
           <canvas id="bm-curve" class="bm-curve-canvas bm-hidden"></canvas>
           <ul id="bm-verdict-reasons"></ul>
+          <div id="bm-verdict-note" class="bm-verdict-note"></div>
           <div id="bm-retry-bar" class="bm-retry-bar bm-hidden">
             <button id="bm-retry-btn" data-testid="loop-retry-btn" type="button" class="bm-button">Try again</button>
           </div>

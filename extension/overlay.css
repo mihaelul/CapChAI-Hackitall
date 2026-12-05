@@ -45,24 +45,33 @@ body {
   box-shadow: 0 12px 32px rgba(45, 42, 38, 0.18);
 }
 
-.bm-close {
+.bm-leave {
   position: absolute;
   top: 14px;
   right: 14px;
-  width: 32px;
-  height: 32px;
+  padding: 6px 10px;
   border: none;
-  border-radius: 50%;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
+  font-family: inherit;
+  font-size: 12.5px;
   cursor: pointer;
 }
 
-.bm-close:hover {
+.bm-leave:hover {
   background: var(--soft);
   color: var(--ink);
+}
+
+.bm-verdict-note {
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bm-verdict-note:empty {
+  display: none;
 }
 
 .bm-hidden {

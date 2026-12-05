@@ -3,8 +3,15 @@
   "name": "Bucla 2080",
   "version": "3.0.0",
   "description": "Checks that whoever submits a form is human, using a motion-based test.",
-  "permissions": ["storage", "activeTab"],
-  "host_permissions": ["<all_urls>"],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "declarativeNetRequest",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -15,20 +22,36 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["focus_guard.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "focus_guard.js"
+      ],
       "run_at": "document_start"
     },
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["gate.html", "gate.js", "overlay.css", "loop_player.js"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "gate.html",
+        "gate.js",
+        "overlay.css",
+        "loop_player.js",
+        "blocked.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }

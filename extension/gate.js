@@ -1,6 +1,9 @@
 import { LoopPlayer, renderResponseCurve } from './loop_player.js';
 
 const VERDICT_DISPLAY_MS = 6000;
+const LOCKOUT_NOTICE_MS = 4000;
+const MAX_FAILURES = 3;
+const SITE_HOST = new URLSearchParams(location.search).get('host') || 'unknown';
 
 let player = null;
 let currentChallenge = null;
@@ -8,6 +11,7 @@ let currentAudioChallengeId = null;
 let currentAudioUrl = null;
 let currentMode = 'standard';
 let preferredVisualMode = 'standard';
+let finished = false;
 
 function notifyParent(type) {
   if (player) {
@@ -16,6 +20,27 @@ function notifyParent(type) {
   }
   cleanupAudio();
   window.parent.postMessage({ source: 'bucla-gate', type }, '*');
+}
+
+async function getFailures() {
+  const { gateFailures = {} } = await chrome.storage.local.get('gateFailures');
+  return gateFailures[SITE_HOST] || 0;
+}
+
+async function setFailures(count) {
+  const { gateFailures = {} } = await chrome.storage.local.get('gateFailures');
+  if (count > 0) gateFailures[SITE_HOST] = count;
+  else delete gateFailures[SITE_HOST];
+  await chrome.storage.local.set({ gateFailures });
+}
+
+function triesLabel(left) {
+  return left === 1 ? '1 try' : `${left} tries`;
+}
+
+async function refreshTriesLeft() {
+  const left = Math.max(MAX_FAILURES - (await getFailures()), 0);
+  document.getElementById('bm-tries-left').textContent = triesLabel(left);
 }
 
 function loadPreferredMode() {
@@ -81,6 +106,7 @@ function setTimer(text, cls = '') {
 }
 
 async function fetchNewChallenge() {
+  if (finished) return;
   if (player) {
     player.destroy();
     player = null;
@@ -88,6 +114,7 @@ async function fetchNewChallenge() {
   cleanupAudio();
   updateModeUI();
   document.getElementById('bm-verdict').classList.add('bm-hidden');
+  document.getElementById('bm-verdict-note').textContent = '';
   document.getElementById('bm-progress').style.width = '0%';
 
   if (currentMode === 'audio') {
@@ -215,7 +242,7 @@ async function handleAudioSubmit() {
   if (verifyResp?.ok) {
     const ok = Boolean(verifyResp.data.valid);
     showVerdict({
-      verdict: ok ? 'human' : 'bot',
+      verdict: ok ? 'human' : 'retry',
       score: verifyResp.data.score ?? (ok ? 95 : 10),
       reasons: verifyResp.data.reasons || [],
       curve: [],
@@ -230,7 +257,8 @@ async function handleAudioSubmit() {
   }
 }
 
-function showVerdict({ verdict, score, reasons = [], curve = [] }) {
+async function showVerdict({ verdict, score, reasons = [], curve = [] }) {
+  if (finished) return;
   const box = document.getElementById('bm-verdict');
   box.className = `bm-verdict ${verdict}`;
   box.setAttribute('data-verdict', verdict);
@@ -244,7 +272,8 @@ function showVerdict({ verdict, score, reasons = [], curve = [] }) {
 
   document.getElementById('bm-verdict-title').textContent = titles[verdict] || titles.bot;
   document.getElementById('bm-verdict-score').textContent = `${score}/100`;
-  document.getElementById('bm-verdict-reasons').innerHTML = reasons.map((r) => `<li>${r}</li>`).join('');
+  const list = document.getElementById('bm-verdict-reasons');
+  list.replaceChildren(...reasons.map((r) => Object.assign(document.createElement('li'), { textContent: r })));
 
   const curveCanvas = document.getElementById('bm-curve');
   if (curve && curve.length > 2) {
@@ -254,17 +283,39 @@ function showVerdict({ verdict, score, reasons = [], curve = [] }) {
     curveCanvas.classList.add('bm-hidden');
   }
 
-  document.getElementById('bm-retry-bar').classList.toggle('bm-hidden', verdict === 'human');
   chrome.runtime.sendMessage({ type: 'RECORD_VERDICT', verdict });
+  const note = document.getElementById('bm-verdict-note');
+  const retryBar = document.getElementById('bm-retry-bar');
 
   if (verdict === 'human') {
+    finished = true;
+    note.textContent = '';
+    retryBar.classList.add('bm-hidden');
+    await setFailures(0);
     setTimeout(() => notifyParent('verified'), VERDICT_DISPLAY_MS);
+    return;
   }
 
+  const failures = (await getFailures()) + 1;
+  await setFailures(failures);
+  const left = MAX_FAILURES - failures;
+
+  if (verdict === 'bot' || left <= 0) {
+    finished = true;
+    retryBar.classList.add('bm-hidden');
+    document.getElementById('bm-back').classList.add('bm-hidden');
+    document.getElementById('bm-leave').classList.add('bm-hidden');
+    note.textContent = "We can't let you through this time, so we're taking you off this site for a little while.";
+    setTimeout(() => notifyParent('lockout'), LOCKOUT_NOTICE_MS);
+    return;
+  }
+
+  note.textContent = `You have ${triesLabel(left)} left.`;
+  retryBar.classList.remove('bm-hidden');
 }
 
 function bindEvents() {
-  document.getElementById('bm-close').addEventListener('click', () => notifyParent('close'));
+  document.getElementById('bm-leave').addEventListener('click', () => notifyParent('leave'));
 
   document.getElementById('bm-mode-standard').addEventListener('click', () => {
     if (currentMode === 'standard') return;
@@ -315,6 +366,8 @@ function bindEvents() {
 }
 
 await loadPreferredMode();
+if ((await getFailures()) >= MAX_FAILURES) notifyParent('lockout');
+await refreshTriesLeft();
 bindEvents();
 showIntro();
 document.getElementById('bm-choose-visual').focus();

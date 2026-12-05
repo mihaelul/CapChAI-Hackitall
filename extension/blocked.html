@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taking a short break</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: #f6f1e7;
+      color: #2d2a26;
+      font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      padding: 32px 28px;
+      text-align: center;
+      background: #fffdf8;
+      border: 1px solid #e7e1d6;
+      border-radius: 20px;
+      box-shadow: 0 8px 24px rgba(45, 42, 38, 0.08);
+    }
+    svg { display: block; width: 112px; height: 112px; margin: 0 auto 12px; }
+    h1 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+    p { font-size: 14px; line-height: 1.55; color: #736d64; }
+    .site { font-weight: 600; color: #2d2a26; }
+    .countdown {
+      margin: 18px auto 0;
+      font-size: 32px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #7c5cd6;
+    }
+    .btn {
+      display: inline-block;
+      margin-top: 20px;
+      padding: 11px 22px;
+      border-radius: 12px;
+      background: #7c5cd6;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .btn:hover { background: #6546bf; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="#2d2a26" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="60" y1="20" x2="60" y2="32"/>
+      <circle cx="60" cy="15" r="5"/>
+      <rect x="24" y="32" width="72" height="62" rx="18"/>
+      <path d="M24 56 h-6 v18 h6"/>
+      <path d="M96 56 h6 v18 h-6"/>
+      <circle cx="46" cy="60" r="3.5"/>
+      <circle cx="74" cy="60" r="3.5"/>
+      <path d="M48 82 Q60 74 72 82"/>
+    </svg>
+    <h1 id="title"></h1>
+    <p id="text"></p>
+    <div id="countdown" class="countdown hidden"></div>
+    <a id="back" class="btn hidden" href="#"></a>
+  </div>
+  <script src="blocked.js"></script>
+</body>
+</html>

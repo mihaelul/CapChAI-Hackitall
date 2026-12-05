@@ -43,3 +43,8 @@ document.getElementById('btn-trigger-now').addEventListener('click', async () =>
     window.close();
   }
 });
+document.getElementById('btn-clear-lockouts').addEventListener('click', async () => {
+  const button = document.getElementById('btn-clear-lockouts');
+  await chrome.runtime.sendMessage({ type: 'CLEAR_LOCKOUTS' });
+  button.textContent = 'All sites unlocked';
+});

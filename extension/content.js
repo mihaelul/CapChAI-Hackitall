@@ -1,5 +1,6 @@
 (() => {
   const GATE_ID = 'bucla-2080-gate';
+  const verifiedForms = new WeakSet();
   let frameEl = null;
   let pendingForm = null;
 
@@ -22,7 +23,7 @@
     frameEl.id = GATE_ID;
     frameEl.setAttribute('data-testid', 'bucla-gate');
     frameEl.setAttribute('allow', 'autoplay');
-    frameEl.src = chrome.runtime.getURL('gate.html');
+    frameEl.src = `${chrome.runtime.getURL('gate.html')}?host=${encodeURIComponent(location.host)}`;
     Object.assign(frameEl.style, {
       position: 'fixed',
       inset: '0',
@@ -37,10 +38,25 @@
     });
     frameEl.addEventListener('load', () => frameEl?.focus());
     document.documentElement.appendChild(frameEl);
+    watchGate();
+  }
+
+  function watchGate() {
+    const observer = new MutationObserver(() => {
+      if (!pendingForm && !frameEl) {
+        observer.disconnect();
+        return;
+      }
+      if (frameEl && !frameEl.isConnected) {
+        observer.disconnect();
+        openGate();
+      }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
   }
 
   function submitVerified(form) {
-    form.dataset.buclaVerified = 'true';
+    verifiedForms.add(form);
     form.requestSubmit ? form.requestSubmit() : form.submit();
   }
 
@@ -51,6 +67,8 @@
     pendingForm = null;
     closeGate();
     if (e.data.type === 'verified' && form) submitVerified(form);
+    else if (e.data.type === 'lockout') chrome.runtime.sendMessage({ type: 'GATE_LOCKOUT' });
+    else if (e.data.type === 'leave') chrome.runtime.sendMessage({ type: 'GATE_LEAVE' });
   });
 
   document.addEventListener(
@@ -58,7 +76,10 @@
     async (e) => {
       const form = e.target;
       if (!(form instanceof HTMLFormElement)) return;
-      if (form.dataset.buclaVerified === 'true') return;
+      if (verifiedForms.has(form)) {
+        verifiedForms.delete(form);
+        return;
+      }
 
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -80,4 +101,6 @@
       openGate();
     }
   });
+
+  chrome.runtime.sendMessage({ type: 'GATE_ENFORCE_LOCKOUT' });
 })();
