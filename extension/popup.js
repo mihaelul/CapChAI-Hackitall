@@ -1,17 +1,16 @@
 const toggleShield = document.getElementById('toggle-shield');
 const selectMode = document.getElementById('select-mode');
-const selectSource = document.getElementById('select-source');
+const inputApi = document.getElementById('input-api');
 const statusDot = document.getElementById('status-dot');
 const statHumans = document.getElementById('stat-humans');
 const statBots = document.getElementById('stat-bots');
-const btnTriggerNow = document.getElementById('btn-trigger-now');
 
-chrome.storage.local.get(['shieldEnabled', 'preferredMode', 'useBackendApi', 'stats'], (data) => {
+chrome.storage.local.get(['shieldEnabled', 'preferredMode', 'apiBase', 'stats'], (data) => {
   const enabled = data.shieldEnabled !== false;
   toggleShield.checked = enabled;
   statusDot.classList.toggle('off', !enabled);
-  selectMode.value = data.preferredMode || 'visual';
-  selectSource.value = data.useBackendApi ? 'api' : 'offline';
+  selectMode.value = data.preferredMode === 'accessible' ? 'accessible' : 'standard';
+  inputApi.value = data.apiBase || 'http://127.0.0.1:8000';
   statHumans.textContent = data.stats?.humansVerified ?? 0;
   statBots.textContent = data.stats?.botsBlocked ?? 0;
 });
@@ -26,11 +25,18 @@ selectMode.addEventListener('change', () => {
   chrome.storage.local.set({ preferredMode: selectMode.value });
 });
 
-selectSource.addEventListener('change', () => {
-  chrome.storage.local.set({ useBackendApi: selectSource.value === 'api' });
+inputApi.addEventListener('change', () => {
+  const val = inputApi.value.trim().replace(/\/+$/, '') || 'http://127.0.0.1:8000';
+  inputApi.value = val;
+  chrome.storage.local.set({ apiBase: val });
 });
 
-btnTriggerNow.addEventListener('click', async () => {
+document.getElementById('btn-open-portal').addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('demo.html') });
+  window.close();
+});
+
+document.getElementById('btn-trigger-now').addEventListener('click', async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id) {
     chrome.tabs.sendMessage(tab.id, { type: 'MANUAL_TRIGGER_GATE' });

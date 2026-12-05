@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Oglinda Biologică 2080 — Anti-AI Shield",
-  "version": "1.0.0",
-  "description": "Protecție biometrică și psihoacustică în timp real împotriva agenților AI autonomi pe orice website.",
+  "name": "Bucla 2080 — Anti-AI Shield",
+  "version": "3.0.0",
+  "description": "Verificare om vs. AI bazată pe percepție pură în mișcare (kinematogramă server-side) și buclă vizual-motorie.",
   "permissions": ["storage", "activeTab"],
   "host_permissions": ["<all_urls>"],
   "background": {
@@ -11,7 +11,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Oglinda Biologică 2080"
+    "default_title": "Bucla 2080"
   },
   "content_scripts": [
     {
@@ -22,7 +22,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["overlay.css", "player.js", "telemetry.js"],
+      "resources": ["overlay.css", "loop_player.js"],
       "matches": ["<all_urls>"]
     }
   ]
