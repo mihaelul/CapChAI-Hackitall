@@ -1,19 +1,19 @@
 """Bucla 2080 — bateria de teste Audio CAPTCHA Anti-AI.
-
+ 
 Doua moduri:
   offline (implicit) : codifica FIECARE din cele 5 cuvinte ale tale x N seed-uri cu
                        encode_audio.m (exact ca serverul) si le da la toti botii.
                        Rapid, statistic, fara browser. Salveaza .wav + report.csv in out_bots/.
   e2e                : fluxul complet Chrome + extensie + server, cate un bot pe rand
                        (ca inainte). Verdictul trebuie sa fie BOT / failed / 10/100.
-
+ 
 Exemple:
   python test_bots.py --list
   python test_bots.py --bots fast --seeds 3
   python test_bots.py --bots all --seeds 2
   python test_bots.py --bots parakeet-v3,whisper-large-v3,qwen3-asr-1.7b --mode both
-  python test_bots.py --bots all --skip seamless-m4t-v2 --encode-extra "3,0.5,-3,'brown'"
-
+  python test_bots.py --bots all --skip seamless-m4t-v2 --encode-extra "8,-12,0.15,'pink'"
+ 
 Un bot care nu poate fi incarcat (pachet lipsa, VRAM, nume de model) e marcat SKIP,
 nu opreste restul testelor. Cod de iesire 1 daca ORICE bot reuseste sa treaca.
 """
@@ -34,43 +34,42 @@ import unicodedata
 import wave
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
-
+ 
 import numpy as np
-
+ 
 BASE_DIR = Path(__file__).resolve().parent
 AUDIO_DIR = BASE_DIR / "audio_engine"
 SOUNDS_DIR = AUDIO_DIR / "sounds"
 OUT_DIR = BASE_DIR / "out_bots"
 sys.path.insert(0, str(BASE_DIR / "agent_lab"))
-
+ 
 EXT_PATH = (BASE_DIR / "extension").resolve()
 API_URL = "http://127.0.0.1:8000"
 STATIC_PORT = 8765
 DEMO_URL = f"http://127.0.0.1:{STATIC_PORT}/extension/demo.html"
 GATE_SELECTOR = "iframe#bucla-2080-gate"
-
-WORDS = {
-    "mesaj_secret1.wav": "scaun",
-    "mesaj_secret2.wav": "dulap",
-    "mesaj_secret3.wav": "caiet",
-    "mesaj_secret4.wav": "birou",
-    "mesaj_secret5.wav": "avion",
-    "mesaj_secret6.wav": "borcan",
-    "mesaj_secret7.wav": "tractor",
-    "mesaj_secret8.wav": "telefon",
-    "mesaj_secret9.wav": "monitor",
-    "mesaj_secret10.wav": "canapea",
-    "mesaj_secret11.wav": "robinet",
-    "mesaj_secret12.wav": "semafor",
-    "mesaj_secret13.wav": "buzunar",
-    "mesaj_secret14.wav": "portofel",
-    "mesaj_secret15.wav": "calendar",
-}
+ 
+def _load_words() -> dict:
+    """Foloseste dictionarul tau SECRET_TRANSCRIPTS din audio_server.py (doar fisierele existente)."""
+    try:
+        sys.path.insert(0, str(AUDIO_DIR))
+        from audio_server import SECRET_TRANSCRIPTS
+ 
+        d = {k: v for k, v in SECRET_TRANSCRIPTS.items() if (SOUNDS_DIR / k).exists()}
+        if d:
+            return d
+    except Exception as e:  # noqa: BLE001
+        print(f"[!] nu pot importa SECRET_TRANSCRIPTS: {e}", flush=True)
+    return {"mesaj_secret.wav": "pahar", "mesaj_secret2.wav": "doza", "mesaj_secret3.wav": "sticla",
+            "mesaj_secret4.wav": "punga", "mesaj_secret5.wav": "clama"}
+ 
+ 
+WORDS = _load_words()
 PASS_THRESHOLD = 0.80  # acelasi prag ca validate_audio.m
-
+ 
 Backend = Callable[[np.ndarray], str]
-
-
+ 
+ 
 # ============================================================ audio / scoring
 def wav_to_16k(wav_bytes: bytes) -> np.ndarray:
     """Exact ce face un bot: WAV -> mono 16 kHz (taie > 8 kHz) + AGC la 0.9."""
@@ -88,13 +87,13 @@ def wav_to_16k(wav_bytes: bytes) -> np.ndarray:
     if peak > 1e-6:
         audio = audio / peak * 0.9
     return audio.astype(np.float32)
-
-
+ 
+ 
 def similarity(a: str, b: str) -> float:
     def norm(s: str) -> str:
         s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
         return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", "", s.lower().strip()))
-
+ 
     a, b = norm(a), norm(b)
     if not a or not b:
         return 0.0
@@ -106,24 +105,24 @@ def similarity(a: str, b: str) -> float:
             dp[j] = min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] != b[j - 1]))
             prev = cur
     return 1 - dp[len(b)] / max(len(a), len(b))
-
-
+ 
+ 
 # ================================================================== backends
 def _device():
     import torch
-
+ 
     return torch, torch.cuda.is_available()
-
-
+ 
+ 
 class OnnxASRBackend:
     """NVIDIA Parakeet / Canary prin onnx_asr (CPU, rapid)."""
-
+ 
     def __init__(self, model_name: str, lang: Optional[str] = "ro"):
         import onnx_asr
-
+ 
         self.model = onnx_asr.load_model(model_name)
         self.lang = lang
-
+ 
     def __call__(self, audio: np.ndarray) -> str:
         try:
             if self.lang:
@@ -131,12 +130,12 @@ class OnnxASRBackend:
         except TypeError:
             pass
         return str(self.model.recognize(audio, sample_rate=16000)).strip()
-
-
+ 
+ 
 class FasterWhisperBackend:
     def __init__(self, model_size: str, lang: Optional[str] = "ro"):
         from faster_whisper import WhisperModel
-
+ 
         torch, cuda = _device()
         self.model = WhisperModel(
             model_size,
@@ -144,18 +143,18 @@ class FasterWhisperBackend:
             compute_type="float16" if cuda else "int8",
         )
         self.lang = lang
-
+ 
     def __call__(self, audio: np.ndarray) -> str:
         segs, _ = self.model.transcribe(audio, language=self.lang, beam_size=5)
         return " ".join(s.text.strip() for s in segs).strip()
-
-
+ 
+ 
 class HFPipelineBackend:
     """Whisper / BuzzASR / orice model ASR din transformers."""
-
+ 
     def __init__(self, model_id: str, generate_kwargs: Optional[dict] = None):
         from transformers import pipeline
-
+ 
         torch, cuda = _device()
         self.pipe = pipeline(
             "automatic-speech-recognition",
@@ -165,16 +164,16 @@ class HFPipelineBackend:
             model_kwargs={"low_cpu_mem_usage": True},
         )
         self.gk = generate_kwargs or {}
-
+ 
     def __call__(self, audio: np.ndarray) -> str:
         out = self.pipe({"raw": audio, "sampling_rate": 16000}, generate_kwargs=self.gk)
         return out["text"].strip()
-
-
+ 
+ 
 class Qwen3ASRBackend:
     def __init__(self, model_id: str = "Qwen/Qwen3-ASR-1.7B", language: Optional[str] = "Romanian"):
         from qwen_asr import Qwen3ASRModel
-
+ 
         torch, cuda = _device()
         self.model = Qwen3ASRModel.from_pretrained(
             model_id,
@@ -184,18 +183,18 @@ class Qwen3ASRBackend:
             max_new_tokens=64,
         )
         self.language = language
-
+ 
     def __call__(self, audio: np.ndarray) -> str:
         res = self.model.transcribe(audio=(audio, 16000), language=self.language)
         return str(res[0].text).strip()
-
-
+ 
+ 
 class MMSBackend:
     """Meta MMS-1B-all (wav2vec2 CTC, adapter 'ron')."""
-
+ 
     def __init__(self, model_id: str = "facebook/mms-1b-all", lang: str = "ron"):
         from transformers import AutoProcessor, Wav2Vec2ForCTC
-
+ 
         torch, cuda = _device()
         self.torch = torch
         self.processor = AutoProcessor.from_pretrained(model_id)
@@ -204,20 +203,20 @@ class MMSBackend:
         self.model.load_adapter(lang)
         self.dev = "cuda" if cuda else "cpu"
         self.model.to(self.dev).eval()
-
+ 
     def __call__(self, audio: np.ndarray) -> str:
         inputs = self.processor(audio, sampling_rate=16000, return_tensors="pt").to(self.dev)
         with self.torch.no_grad():
             logits = self.model(**inputs).logits
         return self.processor.decode(logits.argmax(-1)[0]).strip()
-
-
+ 
+ 
 class SeamlessBackend:
     """Meta SeamlessM4T v2 large (speech -> text, ron)."""
-
+ 
     def __init__(self, model_id: str = "facebook/seamless-m4t-v2-large", lang: str = "ron"):
         from transformers import AutoProcessor, SeamlessM4Tv2ForSpeechToText
-
+ 
         torch, cuda = _device()
         self.torch = torch
         self.processor = AutoProcessor.from_pretrained(model_id)
@@ -225,14 +224,14 @@ class SeamlessBackend:
         self.dev = "cuda" if cuda else "cpu"
         self.model.to(self.dev).eval()
         self.lang = lang
-
+ 
     def __call__(self, audio: np.ndarray) -> str:
         inputs = self.processor(audios=audio, sampling_rate=16000, return_tensors="pt").to(self.dev)
         with self.torch.no_grad():
             out = self.model.generate(**inputs, tgt_lang=self.lang)
         return self.processor.decode(out[0].tolist(), skip_special_tokens=True).strip()
-
-
+ 
+ 
 # nume -> (factory, grupuri)
 REGISTRY: Dict[str, tuple] = {
     "parakeet-v3":          (lambda: OnnxASRBackend("nemo-parakeet-tdt-0.6b-v3"),            {"fast", "nvidia"}),
@@ -248,8 +247,8 @@ REGISTRY: Dict[str, tuple] = {
     "mms-1b-all":           (lambda: MMSBackend(),                                           {"meta"}),
     "seamless-m4t-v2":      (lambda: SeamlessBackend(),                                      {"meta"}),
 }
-
-
+ 
+ 
 def select_bots(spec: str, skip: str) -> List[str]:
     skipped = {s.strip() for s in skip.split(",") if s.strip()}
     names: List[str] = []
@@ -269,19 +268,19 @@ def select_bots(spec: str, skip: str) -> List[str]:
             seen.add(n)
             out.append(n)
     return out
-
-
+ 
+ 
 def free_memory() -> None:
     gc.collect()
     try:
         import torch
-
+ 
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
     except Exception:
         pass
-
-
+ 
+ 
 # ================================================================ offline mode
 def encode_all(seeds: int, extra: str) -> List[dict]:
     """Un singur proces Octave pentru toate (cuvant x seed), apelul ca in server."""
@@ -308,8 +307,8 @@ def encode_all(seeds: int, extra: str) -> List[dict]:
     for j in jobs:
         j["audio"] = wav_to_16k(j["path"].read_bytes())
     return jobs
-
-
+ 
+ 
 def run_offline(names: List[str], seeds: int, extra: str) -> Dict[str, dict]:
     jobs = encode_all(seeds, extra)
     results: Dict[str, dict] = {}
@@ -338,8 +337,8 @@ def run_offline(names: List[str], seeds: int, extra: str) -> Dict[str, dict]:
             del backend
             free_memory()
     return results
-
-
+ 
+ 
 def report_offline(results: Dict[str, dict]) -> bool:
     words = list(WORDS.values())
     print("\n" + "=" * 100)
@@ -370,12 +369,12 @@ def report_offline(results: Dict[str, dict]) -> bool:
     print("\n(coloanele cuvintelor = de cate ori a TRECUT AI-ul; tinta: 0 peste tot)")
     print(f"Detalii: {OUT_DIR / 'report.csv'}   |   Asculta: {OUT_DIR}/*.wav")
     return any_bypass
-
-
+ 
+ 
 # =================================================================== e2e mode
 async def run_bot_scenario(bot_name: str, backend: Optional[Backend]) -> dict:
     from playwright.async_api import async_playwright
-
+ 
     print(f"\n=== E2E: {bot_name} ===", flush=True)
     user_data_dir = tempfile.mkdtemp(prefix="pw_ext_")
     try:
@@ -399,7 +398,7 @@ async def run_bot_scenario(bot_name: str, backend: Optional[Backend]) -> dict:
                 page = context.pages[0] if context.pages else await context.new_page()
                 await page.goto(DEMO_URL, wait_until="domcontentloaded")
                 await asyncio.sleep(0.8)
-
+ 
                 await page.evaluate(
                     """() => {
                         const form = document.querySelector('#vault-form');
@@ -415,7 +414,7 @@ async def run_bot_scenario(bot_name: str, backend: Optional[Backend]) -> dict:
                     }"""
                 )
                 await page.click("#vault-form button[type='submit']")
-
+ 
                 try:
                     await page.wait_for_selector(GATE_SELECTOR, state="attached", timeout=3000)
                 except Exception:
@@ -428,10 +427,10 @@ async def run_bot_scenario(bot_name: str, backend: Optional[Backend]) -> dict:
                         }"""
                     )
                     await page.wait_for_selector(GATE_SELECTOR, state="attached", timeout=5000)
-
+ 
                 gate = page.frame_locator(GATE_SELECTOR)
                 await gate.locator("#bm-mode-audio").click(timeout=8000)
-
+ 
                 audio_b64 = await gate.locator("#bm-audio-player").evaluate(
                     """async (audio) => {
                         const start = Date.now();
@@ -452,17 +451,17 @@ async def run_bot_scenario(bot_name: str, backend: Optional[Backend]) -> dict:
                     }"""
                 )
                 wav_bytes = base64.b64decode(audio_b64)
-
+ 
                 if backend is not None:
                     decoded_text = backend(wav_to_16k(wav_bytes))
                     print(f"[{bot_name}] a auzit (16 kHz): '{decoded_text}'", flush=True)
                 else:
                     decoded_text = "nu aud nimic din cauza zgomotului"
                     print(f"[{bot_name}] trimite text ghicit: '{decoded_text}'", flush=True)
-
+ 
                 await gate.locator("#bm-audio-input").fill(decoded_text)
                 await gate.locator("#bm-audio-submit").click()
-
+ 
                 verdict_el = gate.locator("#bm-verdict")
                 await verdict_el.wait_for(state="visible", timeout=10000)
                 verdict = (await verdict_el.get_attribute("data-verdict")) or "?"
@@ -474,11 +473,11 @@ async def run_bot_scenario(bot_name: str, backend: Optional[Backend]) -> dict:
                 await context.close()
     finally:
         shutil.rmtree(user_data_dir, ignore_errors=True)
-
-
+ 
+ 
 async def run_e2e(names: List[str]) -> bool:
     from harness.servers import ensure_api_server, start_static_server
-
+ 
     api_process = ensure_api_server(API_URL)
     start_static_server(STATIC_PORT)
     results = []
@@ -499,7 +498,7 @@ async def run_e2e(names: List[str]) -> bool:
     finally:
         if api_process:
             api_process.terminate()
-
+ 
     print("\n" + "=" * 96)
     print(f"{'Bot':<38}{'Verdict':<12}{'Scor':<10}{'Stare':<12}Transcriere")
     print("-" * 96)
@@ -510,8 +509,8 @@ async def run_e2e(names: List[str]) -> bool:
         bypass |= v == "verified"
         print(f"{r['bot']:<38}{v.upper():<12}{r['score']:<10}{state:<12}{(r['transcript'] or '')[:30]}")
     return bypass
-
-
+ 
+ 
 # ======================================================================= main
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -520,28 +519,29 @@ def main() -> None:
     ap.add_argument("--skip", default="", help="boti de omis, separati prin virgula")
     ap.add_argument("--seeds", type=int, default=2, help="seed-uri per cuvant (offline)")
     ap.add_argument("--encode-extra", default="",
-                    help="parametri optionali pt encode_audio dupa key_seed, ex: \"3,0.5,-3,'brown'\"")
+                    help="parametri optionali pt encode_audio dupa key_seed, ex: \"8,-12,0.15,'pink'\" (snr_db,babble_db,glimpse,color,...)")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
-
+ 
     if args.list:
         for n, (_, g) in REGISTRY.items():
             print(f"{n:<26}{','.join(sorted(g))}")
         return
-
+ 
     names = select_bots(args.bots, args.skip)
     print(f"Boti selectati ({len(names)}): {', '.join(names)}", flush=True)
-
+ 
     bypass = False
     if args.mode in ("offline", "both"):
         bypass |= report_offline(run_offline(names, args.seeds, args.encode_extra))
     if args.mode in ("e2e", "both"):
         bypass |= asyncio.run(run_e2e(names))
-
+ 
     print("\nREZULTAT FINAL:", "CEVA TRECE — recalibreaza encoderul" if bypass
           else "TOTI BOTII BLOCATI")
     sys.exit(1 if bypass else 0)
-
-
+ 
+ 
 if __name__ == "__main__":
     main()
+ 

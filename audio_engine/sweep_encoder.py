@@ -1,18 +1,17 @@
-"""Calibrare Audio CAPTCHA Anti-AI — doar in plaja inteligibila pentru om.
+"""Calibrare Audio CAPTCHA Anti-AI — un singur cuvant inteligibil + murmur neinteligibil.
  
-Pentru fiecare combinatie (snr_db, babble_db, glimpse, color) codifica cuvintele tale,
-le da la Parakeet si/sau Whisper si scrie:
-  out_sweep/*.wav      nume clare, ca sa le poti asculta
-  out_sweep/summary.csv  o linie per combinatie (usor de comparat in Excel)
-  out_sweep/summary.txt  clasament: intai cele mai putine reusite AI, apoi cele mai
-                         confortabile pentru om (SNR estimat voce/masca mai mare)
+Cuvintele si transcrierile se iau (in ordine) din:
+  1. --words-json  {"mesaj_secret1.wav": "cuvant", ...}
+  2. SECRET_TRANSCRIPTS din audio_server.py (dictionarul tau cu cele 15 cuvinte)
+Se folosesc doar fisierele care exista in audio_engine/sounds/.
  
-Exemple:
-  python sweep_encoder.py --backend parakeet
-  python sweep_encoder.py --backend both --snr 6,10 --babble -9,-6,-3 --glimpse 0,0.15
-  python sweep_encoder.py --backend both --words-json my_words.json   # toate cele 20 de cuvinte
+Scrie in out_sweep/:  *.wav (nume clare), summary.csv, summary.txt (clasament).
  
-my_words.json = {"nume_fisier.wav": "cuvant", ...}  (in audio_engine/sounds/)
+Sweep rapid cu Parakeet (recomandat ca prim pas):
+  python audio_engine/sweep_encoder.py --backend parakeet --seeds 1 --snr 8 --babble -14,-12,-10 --glimpse 0,0.15
+ 
+Apoi, pe finalisti, ambele modele:
+  python audio_engine/sweep_encoder.py --backend both --seeds 2 --snr 6,8,10 --babble -14,-12,-10
 """
 import argparse
 import csv
@@ -22,6 +21,7 @@ import math
 import re
 import shutil
 import subprocess
+import sys
 import unicodedata
 import wave
 from pathlib import Path
@@ -31,26 +31,26 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 SOUNDS = HERE / "sounds"
 OUT = HERE / "out_sweep"
-DEFAULT_WORDS = {
-    "mesaj_secret1.wav": "scaun",
-    "mesaj_secret2.wav": "dulap",
-    "mesaj_secret3.wav": "caiet",
-    "mesaj_secret4.wav": "birou",
-    "mesaj_secret5.wav": "avion",
-    "mesaj_secret6.wav": "borcan",
-    "mesaj_secret7.wav": "tractor",
-    "mesaj_secret8.wav": "telefon",
-    "mesaj_secret9.wav": "monitor",
-    "mesaj_secret10.wav": "canapea",
-    "mesaj_secret11.wav": "robinet",
-    "mesaj_secret12.wav": "semafor",
-    "mesaj_secret13.wav": "buzunar",
-    "mesaj_secret14.wav": "portofel",
-    "mesaj_secret15.wav": "calendar",
-}
+SNR_MIN_HUMAN = 4.0  # sub aceasta valoare vocea e prea acoperita pentru om
  
-# plaja REALISTA pentru om (SNR pozitiv al vocii fata de zgomot)
-SNR_MIN_HUMAN = 4.0
+ 
+def load_words(json_path):
+    if json_path:
+        d = json.loads(Path(json_path).read_text(encoding="utf-8"))
+    else:
+        try:
+            sys.path.insert(0, str(HERE))
+            from audio_server import SECRET_TRANSCRIPTS as d  # dictionarul tau
+        except Exception as e:  # noqa: BLE001
+            raise SystemExit(
+                f"Nu pot importa SECRET_TRANSCRIPTS din audio_server.py ({e}). "
+                f"Foloseste --words-json cu {{\"mesaj_secret1.wav\": \"cuvant\", ...}}"
+            )
+    d = {k: v for k, v in d.items() if (SOUNDS / k).exists()}
+    if not d:
+        raise SystemExit(f"Niciun fisier din dictionar nu exista in {SOUNDS}")
+    print(f"{len(d)} cuvinte: " + ", ".join(f"{k}={v}" for k, v in d.items()), flush=True)
+    return d
  
  
 def to_16k(wav_path: Path) -> np.ndarray:
@@ -115,21 +115,21 @@ class WhisperBackend:
         return " ".join(s.text.strip() for s in segs).strip()
  
  
-def encode_batch(jobs, snr, babble, glimpse, color, reverb, warp) -> None:
-    """Un singur proces Octave per combinatie. Ordinea argumentelor = encode_audio.m"""
+def encode_batch(jobs, snr, babble, glimpse, color, reverb, warp, comb) -> None:
+    """Un singur proces Octave per combinatie. Ordinea = encode_audio.m:
+    (in, out, seed, snr_db, babble_db, glimpse, noise_color, reverb, warp, total_sec, peak, comb)"""
     calls = [
         f"encode_audio('{src.as_posix()}','{dst.as_posix()}',{seed},"
-        f"{snr},{babble},{glimpse},'{color}',{reverb},{warp});"
+        f"{snr},{babble},{glimpse},'{color}',{reverb},{warp},[],[],{comb});"
         for src, dst, seed in jobs
     ]
     cmd = f"addpath('{HERE.as_posix()}'); " + " ".join(calls)
-    subprocess.run(["octave", "--quiet", "--no-gui", "--eval", cmd], check=True, timeout=600)
+    subprocess.run(["octave", "--quiet", "--no-gui", "--eval", cmd], check=True, timeout=900)
  
  
 def est_voice_to_masker_db(snr: float, babble: float) -> float:
-    """Estimare grosiera (pesimista: distractorii se suprapun complet cu vocea):
-    voce / (pat + 2 distractori), toate relative la voce = 0 dB."""
-    masker = 10 ** (-snr / 10) + 2 * 10 ** (babble / 10)
+    """Estimare: voce(0 dB) / (zgomot de fond + murmur), puteri insumate."""
+    masker = 10 ** (-snr / 10) + 10 ** (babble / 10)
     return -10 * math.log10(masker)
  
  
@@ -139,31 +139,29 @@ def floats(s: str):
  
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--backend", choices=["parakeet", "whisper", "both"], default="both")
+    ap.add_argument("--backend", choices=["parakeet", "whisper", "both"], default="parakeet")
     ap.add_argument("--model", default="large-v3-turbo")
     ap.add_argument("--lang", default="ro")
-    ap.add_argument("--snr", default="6,10", help="snr_db voce/zgomot de fond (>= 4 recomandat)")
-    ap.add_argument("--babble", default="-9,-6,-3", help="babble_db: distractori fata de voce")
+    ap.add_argument("--snr", default="8", help="snr_db voce/zgomot de fond (>= 4 recomandat)")
+    ap.add_argument("--babble", default="-14,-12,-10", help="babble_db: murmur fata de voce")
     ap.add_argument("--glimpse", default="0,0.15")
     ap.add_argument("--colors", default="pink")
-    ap.add_argument("--reverb", type=float, default=0.25)
+    ap.add_argument("--reverb", type=float, default=0.5, help="reverb pe murmur (vocea ramane uscata)")
     ap.add_argument("--warp", type=float, default=0.04)
-    ap.add_argument("--seeds", type=int, default=2)
+    ap.add_argument("--comb", type=float, default=0.10)
+    ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--words-json", default=None)
     ap.add_argument("--allow-harsh", action="store_true", help="permite snr_db < 4")
     args = ap.parse_args()
  
-    words = DEFAULT_WORDS
-    if args.words_json:
-        words = json.loads(Path(args.words_json).read_text(encoding="utf-8"))
+    words = load_words(args.words_json)
  
     snrs = floats(args.snr)
     if not args.allow_harsh:
         dropped = [s for s in snrs if s < SNR_MIN_HUMAN]
         snrs = [s for s in snrs if s >= SNR_MIN_HUMAN]
         if dropped:
-            print(f"[!] ignor snr_db {dropped} (< {SNR_MIN_HUMAN}: prea zgomotos pentru om). "
-                  f"Foloseste --allow-harsh ca sa le incluzi.")
+            print(f"[!] ignor snr_db {dropped} (< {SNR_MIN_HUMAN}); --allow-harsh le include.")
     if not snrs:
         raise SystemExit("Nicio valoare snr_db valida.")
  
@@ -185,23 +183,17 @@ def main() -> None:
  
     rows = []
     for color, snr, babble, glimpse in grid:
-        tag = f"{color}_snr{snr:+g}_bab{babble:+g}_gl{glimpse:g}_rv{args.reverb:g}"
+        tag = f"{color}_snr{snr:+g}_bab{babble:+g}_gl{glimpse:g}"
         jobs = []
         for fname, word in words.items():
-            src = SOUNDS / fname
-            if not src.exists():
-                continue
             for seed in range(args.seeds):
-                jobs.append((src, OUT / f"{word}_{tag}_s{seed}.wav", 1000 + seed))
-        if not jobs:
-            raise SystemExit(f"Nu am gasit fisiere in {SOUNDS}")
-        encode_batch(jobs, snr, babble, glimpse, color, args.reverb, args.warp)
+                jobs.append((SOUNDS / fname, OUT / f"{word}_{Path(fname).stem}_{tag}_s{seed}.wav", 1000 + seed))
+        encode_batch(jobs, snr, babble, glimpse, color, args.reverb, args.warp, args.comb)
  
-        word_of = {Path(f).name: w for f, w in words.items()}
         ok = {n: 0 for n in names}
         heard = []
         for src, dst, _ in jobs:
-            expected = word_of[src.name]
+            expected = words[src.name]
             audio = to_16k(dst)
             for i, b in enumerate(backends):
                 text = b(audio)
@@ -215,9 +207,8 @@ def main() -> None:
               + " ".join(f"{ok[n]:>4}/{total:<4}" for n in names)
               + f" | {' | '.join(heard[:6])}", flush=True)
         rows.append({"tag": tag, "color": color, "snr_db": snr, "babble_db": babble,
-                     "glimpse": glimpse, "reverb": args.reverb, "est_voice_to_masker_db": round(vm, 1),
-                     "total": total, **{f"ai_ok_{n}": ok[n] for n in names},
-                     "ai_ok_max": max(ok.values())})
+                     "glimpse": glimpse, "est_voice_to_masker_db": round(vm, 1), "total": total,
+                     **{f"ai_ok_{n}": ok[n] for n in names}, "ai_ok_max": max(ok.values())})
  
     with open(OUT / "summary.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
@@ -233,7 +224,6 @@ def main() -> None:
     (OUT / "summary.txt").write_text("\n".join(lines), encoding="utf-8")
     print("\n" + "\n".join(lines))
     print(f"\nAscultă: {OUT}/*.wav   |   Tabel: {OUT / 'summary.csv'}")
-    print("Alege combinatia cu AI minim si V/M cel mai mare, apoi pune-o ca default in encode_audio.m.")
  
  
 if __name__ == "__main__":
