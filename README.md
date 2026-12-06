@@ -115,15 +115,13 @@ Visual game server (port 8000):
 
 ```bash
 cd server
-
-# dev: verdict shows reasons, new checks log-only
-../.venv/bin/uvicorn main:app --port 8000
-
-# production: minimal verdicts, every check enforced (secret required)
-BUCLA_SECURITY_PROFILE=production \
+# set a signing key for a real deployment (otherwise an ephemeral one is used)
 BUCLA_TOKEN_SECRET="$(python3 -c 'import secrets;print(secrets.token_urlsafe(48))')" \
 ../.venv/bin/uvicorn main:app --port 8000
 ```
+
+Every security control is enforced by default; each can be set to `observe` (log only)
+or `off` individually — see [`server/.env.example`](server/.env.example).
 
 Audio game server (port 8001, needs Octave):
 
@@ -141,9 +139,7 @@ cd gateway
 ```
 
 Check them: <http://127.0.0.1:8080/health> (and `/api/servers` for the games'
-status), <http://127.0.0.1:8000/health>, <http://127.0.0.1:8001/health>. Flags per
-profile for the visual server are documented in
-[`server/.env.example`](server/.env.example).
+status), <http://127.0.0.1:8000/health>, <http://127.0.0.1:8001/health>.
 
 ## Connect the extension to Chrome
 

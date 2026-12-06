@@ -20,14 +20,14 @@ from hardening import RateLimiter, SecurityConfig, TokenService, validate_engine
 logging.getLogger("bucla.security").setLevel(logging.WARNING)
 
 SECRET = "s" * 48
-PRODUCTION = {"BUCLA_SECURITY_PROFILE": "production", "BUCLA_TOKEN_SECRET": SECRET}
+ENFORCED = {"BUCLA_TOKEN_SECRET": SECRET}
 
 client = TestClient(main.app)
 client.get("/health")
 H = main.app.state.security["h"]
 
 
-def use_profile(env):
+def use_config(env):
     H.cfg = SecurityConfig(env)
     H.tokens = TokenService(H.cfg.token_secret)
     H.limiter = RateLimiter()
@@ -58,9 +58,9 @@ def sighted_zones(cid, delay_frames=18):
     return frames, zones
 
 
-class ProductionProfile(unittest.TestCase):
+class EnforcedConfig(unittest.TestCase):
     def setUp(self):
-        use_profile(PRODUCTION)
+        use_config(ENFORCED)
         main.SESSIONS.clear()
         H.stream_starts.clear()
 
@@ -219,13 +219,16 @@ class ProductionProfile(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
 
 
-class DevProfileKeepsBehaviour(unittest.TestCase):
+class PerFlagOverrides(unittest.TestCase):
     def setUp(self):
-        use_profile({})
         main.SESSIONS.clear()
         H.stream_starts.clear()
 
-    def test_observe_mode_does_not_block_early_verify(self):
+    def tearDown(self):
+        use_config(ENFORCED)
+
+    def test_observe_mode_logs_without_blocking(self):
+        use_config({**ENFORCED, "BUCLA_VERIFY_HYGIENE": "observe", "BUCLA_MINIMAL_RESPONSE": "off"})
         cid = new_challenge()
         main.SESSIONS[cid]["stream_state"] = "done"
         H.stream_starts[cid] = time.time()
@@ -234,13 +237,15 @@ class DevProfileKeepsBehaviour(unittest.TestCase):
         self.assertIn("curve", r.json())
 
     def test_audio_served_by_its_own_server_not_the_loop_server(self):
+        use_config(ENFORCED)
         self.assertEqual(client.post("/api/audio/verify", json={"challenge_id": "m", "answer": "x"}).status_code, 404)
         audio_client = TestClient(audio_server.app)
         self.assertEqual(audio_client.get("/health").json()["engine"], "bucla-audio")
         r = audio_client.post("/api/audio/verify", json={"challenge_id": "missing", "answer": "x"})
         self.assertEqual(r.json()["detail"], "Audio session not found or expired.")
 
-    def test_mode_binding_enforced_even_in_dev(self):
+    def test_mode_binding_enforced(self):
+        use_config(ENFORCED)
         cid = new_challenge("standard")
         main.SESSIONS[cid]["stream_state"] = "done"
         r = client.post("/api/loop/verify", json={"challenge_id": cid, "mode": "accessible"})
@@ -248,15 +253,20 @@ class DevProfileKeepsBehaviour(unittest.TestCase):
 
 
 class Configuration(unittest.TestCase):
-    def test_production_requires_secret(self):
+    def test_short_secret_rejected(self):
         with self.assertRaises(RuntimeError):
-            SecurityConfig({"BUCLA_SECURITY_PROFILE": "production"})
+            SecurityConfig({"BUCLA_TOKEN_SECRET": "short"})
+
+    def test_missing_secret_uses_ephemeral_key(self):
+        cfg = SecurityConfig({})
+        self.assertTrue(cfg.ephemeral_secret)
+        self.assertEqual(len(cfg.token_secret), 32)
 
     def test_rejects_unknown_flag_value(self):
         with self.assertRaises(RuntimeError):
             SecurityConfig({"BUCLA_RATE_LIMIT": "maybe"})
 
-    def test_production_rejects_unsafe_engine(self):
+    def test_rejects_unsafe_engine(self):
         class Engine:
             DURATION_SEC = 0.5
             BG_REFRESH = 0.05
@@ -264,7 +274,7 @@ class Configuration(unittest.TestCase):
             FLIP_NOISE = 0.05
 
         with self.assertRaises(RuntimeError):
-            validate_engine(Engine, SecurityConfig(PRODUCTION))
+            validate_engine(Engine)
 
 
 if __name__ == "__main__":

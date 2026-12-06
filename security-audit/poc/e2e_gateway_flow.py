@@ -15,7 +15,6 @@ EXT = REPO / "extension"
 VISUAL_PORT, AUDIO_PORT, GATEWAY_PORT, WEB_PORT = 8051, 8052, 8053, 8791
 GATEWAY = f"http://127.0.0.1:{GATEWAY_PORT}"
 
-os.environ["BUCLA_SECURITY_PROFILE"] = "production"
 os.environ["BUCLA_TOKEN_SECRET"] = "gw-" + "k" * 44
 os.environ["BUCLA_VISUAL_URL"] = f"http://127.0.0.1:{VISUAL_PORT}"
 os.environ["BUCLA_AUDIO_URL"] = f"http://127.0.0.1:{AUDIO_PORT}"

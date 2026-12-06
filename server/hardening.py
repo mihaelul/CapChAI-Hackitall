@@ -24,36 +24,21 @@ if not log.handlers:
 
 MODES = ("off", "observe", "enforce")
 
-PROFILE_DEFAULTS = {
-    "dev": {
-        "BUCLA_VERIFY_HYGIENE": "observe",
-        "BUCLA_MODE_BINDING": "enforce",
-        "BUCLA_PAYLOAD_LIMITS": "enforce",
-        "BUCLA_RATE_LIMIT": "observe",
-        "BUCLA_SESSION_LIMITS": "observe",
-        "BUCLA_ACCESSIBLE_ZONES": "observe",
-        "BUCLA_MINIMAL_RESPONSE": "off",
-        "BUCLA_TOKEN_V2": "enforce",
-        "BUCLA_AUDIO": "enforce",
-    },
-    "production": {
-        "BUCLA_VERIFY_HYGIENE": "enforce",
-        "BUCLA_MODE_BINDING": "enforce",
-        "BUCLA_PAYLOAD_LIMITS": "enforce",
-        "BUCLA_RATE_LIMIT": "enforce",
-        "BUCLA_SESSION_LIMITS": "enforce",
-        "BUCLA_ACCESSIBLE_ZONES": "enforce",
-        "BUCLA_MINIMAL_RESPONSE": "enforce",
-        "BUCLA_TOKEN_V2": "enforce",
-        "BUCLA_AUDIO": "off",
-    },
+FLAG_DEFAULTS = {
+    "BUCLA_VERIFY_HYGIENE": "enforce",
+    "BUCLA_MODE_BINDING": "enforce",
+    "BUCLA_PAYLOAD_LIMITS": "enforce",
+    "BUCLA_RATE_LIMIT": "enforce",
+    "BUCLA_SESSION_LIMITS": "enforce",
+    "BUCLA_ACCESSIBLE_ZONES": "enforce",
+    "BUCLA_MINIMAL_RESPONSE": "enforce",
+    "BUCLA_TOKEN_V2": "enforce",
 }
 
 MAX_BODY_BYTES = 256 * 1024
 MAX_SAMPLES = 6000
 MAX_KEY_FRAMES = 64
 MAX_KEY_ZONES = 64
-MAX_ANSWER_CHARS = 64
 MAX_CHALLENGE_ID_CHARS = 64
 MAX_CONTEXT_CHARS = 253
 EARLY_TOLERANCE_SEC = 0.5
@@ -61,7 +46,6 @@ LATE_WINDOW_SEC = 60.0
 IDLE_SESSION_TTL_SEC = 300.0
 MAX_PENDING_SESSIONS = 2000
 STREAM_START_TIMEOUT_SEC = 120.0
-AUDIO_CONCURRENCY = 2
 TOKEN_TTL_SEC = 120
 ZONE_COLS = 3
 ZONE_ROWS = 3
@@ -71,7 +55,6 @@ ACCESSIBLE_TAU_MS = (150, 1500)
 RATE_LIMITS = {
     "loop_challenge": (20, 60.0),
     "loop_verify": (30, 60.0),
-    "audio": (10, 60.0),
     "token_verify": (120, 60.0),
     "stream": (20, 60.0),
 }
@@ -80,12 +63,8 @@ RATE_LIMITS = {
 class SecurityConfig:
     def __init__(self, env=None):
         env = os.environ if env is None else env
-        self.profile = env.get("BUCLA_SECURITY_PROFILE", "dev").strip().lower()
-        if self.profile not in PROFILE_DEFAULTS:
-            raise RuntimeError(f"BUCLA_SECURITY_PROFILE must be one of {sorted(PROFILE_DEFAULTS)}")
-        defaults = PROFILE_DEFAULTS[self.profile]
         self.flags = {}
-        for key, default in defaults.items():
+        for key, default in FLAG_DEFAULTS.items():
             value = env.get(key, default).strip().lower()
             if value not in MODES:
                 raise RuntimeError(f"{key} must be one of {MODES}, got {value!r}")
@@ -98,8 +77,6 @@ class SecurityConfig:
             self.token_secret = secret.encode()
             self.ephemeral_secret = False
         else:
-            if self.profile == "production":
-                raise RuntimeError("BUCLA_TOKEN_SECRET is required when BUCLA_SECURITY_PROFILE=production")
             self.token_secret = secrets.token_bytes(32)
             self.ephemeral_secret = True
 
@@ -107,7 +84,7 @@ class SecurityConfig:
         return self.flags[key]
 
 
-def validate_engine(module, cfg: SecurityConfig) -> None:
+def validate_engine(module) -> None:
     problems = []
     if not 3.0 <= module.DURATION_SEC <= 30.0:
         problems.append(f"BUCLA_DURATION_SEC={module.DURATION_SEC} outside [3, 30]")
@@ -116,10 +93,7 @@ def validate_engine(module, cfg: SecurityConfig) -> None:
         if not 0.0 <= value <= 0.3:
             problems.append(f"{name}={value} outside [0, 0.3]")
     if problems:
-        message = "Unsafe engine configuration: " + "; ".join(problems)
-        if cfg.profile == "production":
-            raise RuntimeError(message)
-        log.warning(json.dumps({"event": "config_warning", "detail": message}))
+        raise RuntimeError("Unsafe engine configuration: " + "; ".join(problems))
 
 
 class RateLimiter:
@@ -263,15 +237,13 @@ def check_accessible_zones(session: dict, key_zones, module) -> list:
 
 
 class Hardening:
-    def __init__(self, app, module, audio_module=None, cfg: Optional[SecurityConfig] = None):
+    def __init__(self, app, module, cfg: Optional[SecurityConfig] = None):
         self.app = app
         self.m = module
-        self.audio = audio_module
         self.cfg = cfg or SecurityConfig()
         self.limiter = RateLimiter()
         self.tokens = TokenService(self.cfg.token_secret)
         self.stream_starts: dict = {}
-        self.audio_sem = asyncio.Semaphore(AUDIO_CONCURRENCY)
         self.ip_salt = secrets.token_bytes(16)
 
     def client_ip(self, scope) -> str:
@@ -334,8 +306,6 @@ class Hardening:
             return "loop_challenge"
         if path == "/api/loop/verify":
             return "loop_verify"
-        if path.startswith("/api/audio/"):
-            return "audio"
         if path == "/api/token/verify":
             return "token_verify"
         return None
@@ -344,10 +314,6 @@ class Hardening:
         ip = self.client_ip(scope)
         tag = self.ip_tag(ip)
         now = time.time()
-
-        if path.startswith("/api/audio/") and self.cfg.mode("BUCLA_AUDIO") == "off":
-            self.event("audio_disabled", ip=tag, path=path)
-            return await self.respond(send, 404, {"detail": "Audio check is disabled."})
 
         bucket = self.bucket_for(path)
         if bucket and not self.limiter.hit(bucket, ip, now):
@@ -383,10 +349,8 @@ class Hardening:
                 return await self.respond(send, status, {"detail": detail})
 
         replay = self.replay_receive(body)
-        if path in ("/api/loop/verify", "/api/audio/verify"):
-            return await self.call_and_rewrite(scope, replay, send, path, payload if isinstance(payload, dict) else {}, context)
-        if path.startswith("/api/audio/"):
-            return await self.call_audio(scope, replay, send, tag)
+        if path == "/api/loop/verify":
+            return await self.call_and_rewrite(scope, replay, send, payload if isinstance(payload, dict) else {}, context)
         return await self.app(scope, replay, send)
 
     def replay_receive(self, body: bytes):
@@ -417,10 +381,6 @@ class Hardening:
                     value = ctx.get(key)
                     if isinstance(value, str) and len(value) > MAX_CONTEXT_CHARS:
                         return f"context_{key}_too_long"
-        if path == "/api/audio/verify":
-            answer = payload.get("answer")
-            if isinstance(answer, str) and len(answer) > MAX_ANSWER_CHARS:
-                return "answer_too_long"
         return None
 
     def before_challenge(self, tag: str, now: float) -> bool:
@@ -489,10 +449,10 @@ class Hardening:
                 context["forced_verdict"] = "bot"
         return None
 
-    async def call_and_rewrite(self, scope, receive, send, path, payload: dict, context: dict):
+    async def call_and_rewrite(self, scope, receive, send, payload: dict, context: dict):
         if context.get("forced_verdict"):
             result = {"verdict": "bot", "score": 5, "reasons": ["The key presses didn't match where the circle jumped."], "metrics": {}, "curve": []}
-            return await self.finish_verify(send, 200, result, path, payload, context)
+            return await self.finish_verify(send, 200, result, payload, context)
 
         start_msg, chunks = {}, []
 
@@ -502,11 +462,7 @@ class Hardening:
             elif message["type"] == "http.response.body":
                 chunks.append(message.get("body", b""))
 
-        if path == "/api/audio/verify":
-            async with self.audio_sem:
-                await self.app(scope, receive, capture)
-        else:
-            await self.app(scope, receive, capture)
+        await self.app(scope, receive, capture)
 
         status = start_msg.get("status", 500)
         raw = b"".join(chunks)
@@ -520,16 +476,11 @@ class Hardening:
             await send({"type": "http.response.start", "status": status, "headers": headers})
             await send({"type": "http.response.body", "body": raw})
             return
-        return await self.finish_verify(send, status, result, path, payload, context)
+        return await self.finish_verify(send, status, result, payload, context)
 
-    async def finish_verify(self, send, status: int, result: dict, path: str, payload: dict, context: dict):
-        if path == "/api/audio/verify":
-            verdict = "human" if result.get("valid") else "fail"
-            mode = "audio"
-            context["cid"] = payload.get("challenge_id")
-        else:
-            verdict = result.get("verdict")
-            mode = context.get("mode") or payload.get("mode", "standard")
+    async def finish_verify(self, send, status: int, result: dict, payload: dict, context: dict):
+        verdict = result.get("verdict")
+        mode = context.get("mode") or payload.get("mode", "standard")
         ctx = payload.get("context") if isinstance(payload.get("context"), dict) else {}
         host = ctx.get("host") if isinstance(ctx.get("host"), str) else None
         action = ctx.get("action") if isinstance(ctx.get("action"), str) else None
@@ -550,27 +501,17 @@ class Hardening:
 
         if self.cfg.mode("BUCLA_MINIMAL_RESPONSE") == "enforce":
             minimal = {
-                "verdict": result.get("verdict", "human" if verdict == "human" else "retry"),
-                "score": {"human": 100, "retry": 50}.get(result.get("verdict"), 0),
+                "verdict": verdict,
+                "score": {"human": 100, "retry": 50}.get(verdict, 0),
                 "reasons": [],
                 "curve": [],
             }
-            if path == "/api/audio/verify":
-                minimal["valid"] = bool(result.get("valid"))
-                minimal["verdict"] = result.get("verdict")
             for key in ("token", "token_ttl_sec"):
                 if key in result:
                     minimal[key] = result[key]
             result = minimal
 
         await self.respond(send, status, result)
-
-    async def call_audio(self, scope, receive, send, tag):
-        if self.audio_sem.locked():
-            if self.decide("BUCLA_RATE_LIMIT", "audio_busy", ip=tag):
-                return await self.respond(send, 503, {"detail": "Audio check busy, try again shortly."})
-        async with self.audio_sem:
-            await self.app(scope, receive, send)
 
     async def handle_websocket(self, scope, receive, send):
         path = scope.get("path", "")
@@ -639,15 +580,15 @@ def build_token_router(get_hardening) -> APIRouter:
     return router
 
 
-def install_hardening(app, module, audio_module=None, cfg: Optional[SecurityConfig] = None) -> Hardening:
+def install_hardening(app, module, cfg: Optional[SecurityConfig] = None) -> Hardening:
     cfg = cfg or SecurityConfig()
-    validate_engine(module, cfg)
+    validate_engine(module)
     holder: dict = {}
     app.include_router(build_token_router(lambda: holder["h"]))
 
     class _Middleware:
         def __init__(self, inner):
-            holder["h"] = Hardening(inner, module, audio_module, cfg)
+            holder["h"] = Hardening(inner, module, cfg)
 
         async def __call__(self, scope, receive, send):
             await holder["h"](scope, receive, send)
@@ -657,5 +598,5 @@ def install_hardening(app, module, audio_module=None, cfg: Optional[SecurityConf
     app.state.security = holder
     if cfg.ephemeral_secret:
         log.warning(json.dumps({"event": "config_warning", "detail": "BUCLA_TOKEN_SECRET not set; tokens use an ephemeral per-process key"}))
-    log.info(json.dumps({"event": "security_profile", "profile": cfg.profile, "flags": cfg.flags}))
+    log.info(json.dumps({"event": "security_config", "flags": cfg.flags}))
     return holder

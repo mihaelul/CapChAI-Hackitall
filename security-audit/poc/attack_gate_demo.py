@@ -213,11 +213,10 @@ def main_cli():
     parser.add_argument("--headed", action="store_true", help="show the browser window")
     parser.add_argument("--api-port", type=int, default=8014)
     parser.add_argument("--web-port", type=int, default=8769)
-    parser.add_argument("--profile", default="dev", choices=("dev", "production"))
     parser.add_argument("--no-trace", action="store_true", help="skip saving trajectory images")
     args = parser.parse_args()
 
-    os.environ["BUCLA_SECURITY_PROFILE"] = args.profile
+    os.environ.setdefault("BUCLA_MINIMAL_RESPONSE", "off")
     os.environ.setdefault("BUCLA_TOKEN_SECRET", "redteam-" + "z" * 40)
     server, web = start_servers(args.api_port, args.web_port)
     api = f"http://127.0.0.1:{args.api_port}"
@@ -257,7 +256,7 @@ def main_cli():
     server.should_exit = True
     counts = {v: verdicts.count(v) for v in sorted(set(verdicts))}
     human = verdicts.count("human")
-    print(f"\nSUMMARY ({args.profile}): {counts}  bot pass rate (human) = {human}/{len(verdicts)}")
+    print(f"\nSUMMARY: {counts}  bot pass rate (human) = {human}/{len(verdicts)}")
     if trace_dir:
         print(f"Trajectory images: {trace_dir}")
 

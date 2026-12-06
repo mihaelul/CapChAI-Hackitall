@@ -15,7 +15,6 @@ API_PORT = int(os.environ.get("E2E_API_PORT", "8011"))
 WEB_PORT = int(os.environ.get("E2E_WEB_PORT", "8766"))
 API = f"http://127.0.0.1:{API_PORT}"
 
-os.environ.setdefault("BUCLA_SECURITY_PROFILE", "production")
 os.environ.setdefault("BUCLA_TOKEN_SECRET", "e2e-" + "k" * 44)
 sys.path.insert(0, str(REPO / "server"))
 sys.path.insert(0, str(REPO))

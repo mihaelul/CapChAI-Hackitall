@@ -13,7 +13,6 @@ REPO = Path(__file__).resolve().parents[2]
 VISUAL_PORT, AUDIO_PORT, GATEWAY_PORT = 8041, 8042, 8043
 GATEWAY = f"http://127.0.0.1:{GATEWAY_PORT}"
 
-os.environ["BUCLA_SECURITY_PROFILE"] = "dev"
 os.environ["BUCLA_VISUAL_URL"] = f"http://127.0.0.1:{VISUAL_PORT}"
 os.environ["BUCLA_AUDIO_URL"] = f"http://127.0.0.1:{AUDIO_PORT}"
 

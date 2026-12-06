@@ -44,7 +44,9 @@ def ensure_api_server(api: str, duration: float | None = None) -> subprocess.Pop
 
     port = urlparse(api).port or DEFAULT_API_PORT
     print(f"No server at {api}, starting uvicorn on port {port}...")
-    extra_env = {"BUCLA_DURATION_SEC": str(duration)} if duration else {}
+    extra_env = {"BUCLA_MINIMAL_RESPONSE": "off"}
+    if duration:
+        extra_env["BUCLA_DURATION_SEC"] = str(duration)
     process = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port)],
         cwd=SERVER_DIR,
