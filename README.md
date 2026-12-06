@@ -57,6 +57,51 @@ On a `human` verdict the server issues a **v2 token** (HMAC-SHA-256, ~120 s,
 single-use, bound to challenge, mode, host and action). A site can verify it with
 `POST /api/token/verify`, siteverify-style.
 
+## Architecture
+
+Three servers: the **gateway** (main) the extension talks to, and the two **game
+servers** it routes to. Challenge frames stream straight from the visual server to the
+gate; everything else goes through the gateway.
+
+```mermaid
+flowchart LR
+    subgraph Browser["User's Chrome"]
+        PAGE["Web page + form"]
+        subgraph EXT["Bucla 2080 extension"]
+            CS["content.js<br/>intercept submit"]
+            GATE["gate + loop_player<br/>challenge UI (iframe)"]
+            BG["background.js<br/>service worker"]
+            POP["popup<br/>server status"]
+        end
+    end
+
+    subgraph GW["Gateway :8080 — main server"]
+        ROUTE["routes /api/*<br/>/api/servers (status)"]
+    end
+
+    subgraph VIS["Visual game server :8000"]
+        STIM["stimulus<br/>moving circle"]
+        SCORE["scoring<br/>motion + timing"]
+        HARD["hardening<br/>tokens · limits · hygiene"]
+    end
+
+    subgraph AUD["Audio game server :8001"]
+        OCT["Octave<br/>word hidden in noise"]
+    end
+
+    PAGE --> CS --> GATE --> BG
+    BG -->|"challenge / verify"| ROUTE
+    POP -->|"health + status"| ROUTE
+    ROUTE -->|"proxy"| VIS
+    ROUTE -->|"proxy"| AUD
+    GATE <-->|"WebSocket frames (direct)"| VIS
+    VIS -->|"signed token"| ROUTE --> BG --> PAGE
+```
+
+- The extension talks **only to the gateway**; it routes to the game servers and shows their status in the popup.
+- Each **game runs on its own server** (visual / audio), started independently.
+- On a `human` verdict the visual server issues a **signed, single-use token** that returns through the gateway to the page.
+
 ## Repository layout
 
 | Path | What it is |
