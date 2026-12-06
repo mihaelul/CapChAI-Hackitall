@@ -4,13 +4,9 @@ import struct
 import sys
 import time
 import uuid
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from audio_engine.audio_server import router as audio_router
 
 from config import (
     BG_JITTER,
@@ -71,9 +67,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.include_router(audio_router)
-
 
 @app.get("/health")
 def health():

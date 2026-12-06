@@ -8,12 +8,14 @@ against the gate's own iframe canvas. Local test page only.
     .venv/bin/python security-audit/poc/attack_gate_demo.py --headed    # watch it
 """
 import argparse
+import colorsys
 import os
 import sys
 import tempfile
 import threading
 import time
 import urllib.request
+from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,6 +27,7 @@ sys.path.insert(0, str(REPO / "agent_lab"))
 
 import numpy as np
 import uvicorn
+from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
 import main
@@ -59,6 +62,7 @@ class GateEnvironment:
         self.cursor = (0.0, 0.0)
         self.start_time = None
         self._canvas = None
+        self.path_log = []
 
     def canvas_rect(self):
         if self._canvas is None:
@@ -81,6 +85,7 @@ class GateEnvironment:
     def place_cursor(self, x, y):
         self.page.mouse.move(x, y)
         self.cursor = (x, y)
+        self.path_log.append((x, y))
 
     def log(self, kind, text):
         pass
@@ -96,7 +101,12 @@ class GateEnvironment:
         return CanvasFrame(idx, bits.reshape(raw["h"], raw["w"])), None
 
 
-def run_one(context, web_port) -> str:
+def newest_loop_session():
+    items = [(s.get("created_at", 0), cid) for cid, s in main.SESSIONS.items() if cid.startswith("loop-")]
+    return max(items)[1] if items else None
+
+
+def run_one(context, web_port):
     page = context.new_page()
     page.goto(f"http://127.0.0.1:{web_port}/demo.html")
     page.fill("#recipient", "redteam")
@@ -108,6 +118,7 @@ def run_one(context, web_port) -> str:
         "() => document.getElementById('bm-start-label').textContent.includes('ready')",
         timeout=12000,
     )
+    cid = newest_loop_session()
 
     env = GateEnvironment(page, gate)
     agent = FrameDiffAgent()
@@ -132,8 +143,49 @@ def run_one(context, web_port) -> str:
             verdict = gate.eval_on_selector("#bm-verdict", "el => el.getAttribute('data-verdict')") or "timeout"
         except Exception:
             verdict = "timeout"
+
+    session = main.SESSIONS.get(cid)
+    trace = None
+    if session and session.get("positions_px") and env.path_log:
+        trace = {
+            "canvas": canvas,
+            "path": list(env.path_log),
+            "positions": session["positions_px"],
+            "jumps": session["jumps"],
+        }
     page.close()
-    return verdict
+    return verdict, trace
+
+
+def draw_trace(trace, verdict, out_path):
+    scale = 2
+    width, height = main.CANVAS_W * scale, main.CANVAS_H * scale
+    img = Image.new("RGB", (width, height), (20, 24, 34))
+    draw = ImageDraw.Draw(img)
+
+    circle = [(x * scale, y * scale) for x, y in trace["positions"]]
+    for i in range(1, len(circle)):
+        draw.line([circle[i - 1], circle[i]], fill=(74, 84, 100), width=1)
+
+    radius = main.TARGET_RADIUS_PX * scale
+    for j in trace["jumps"]:
+        cx, cy = j["to_px"][0] * scale, j["to_px"][1] * scale
+        draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], outline=(214, 170, 70), width=2)
+
+    cv = trace["canvas"]
+    bot = [
+        ((px - cv["x"]) / cv["w"] * main.CANVAS_W * scale, (py - cv["y"]) / cv["h"] * main.CANVAS_H * scale)
+        for px, py in trace["path"]
+    ]
+    steps = max(1, len(bot) - 1)
+    for i in range(1, len(bot)):
+        hue = (1 - i / steps) * 0.33
+        rgb = tuple(int(c * 255) for c in colorsys.hsv_to_rgb(hue, 0.9, 1.0))
+        draw.line([bot[i - 1], bot[i]], fill=rgb, width=2)
+
+    draw.text((6, 6), f"verdict: {verdict}", fill=(240, 240, 240))
+    draw.text((6, 18), "circle=gray  jumps=amber  bot cursor=green->red", fill=(150, 156, 168))
+    img.save(out_path)
 
 
 def start_servers(api_port, web_port):
@@ -162,6 +214,7 @@ def main_cli():
     parser.add_argument("--api-port", type=int, default=8014)
     parser.add_argument("--web-port", type=int, default=8769)
     parser.add_argument("--profile", default="dev", choices=("dev", "production"))
+    parser.add_argument("--no-trace", action="store_true", help="skip saving trajectory images")
     args = parser.parse_args()
 
     os.environ["BUCLA_SECURITY_PROFILE"] = args.profile
@@ -184,10 +237,20 @@ def main_cli():
             time.sleep(0.1)
         sw.evaluate(f"chrome.storage.local.set({{apiBase: '{api}'}})")
 
+        trace_dir = None
+        if not args.no_trace:
+            trace_dir = REPO / "agent_lab" / "runs" / f"{datetime.now():%Y%m%d-%H%M%S}_attack_gate"
+            trace_dir.mkdir(parents=True, exist_ok=True)
+
         for i in range(1, args.trials + 1):
-            verdict = run_one(context, args.web_port)
+            verdict, trace = run_one(context, args.web_port)
             verdicts.append(verdict)
-            print(f"trial {i}/{args.trials}: {verdict}")
+            line = f"trial {i}/{args.trials}: {verdict}"
+            if trace_dir and trace:
+                out = trace_dir / f"trial_{i:02d}_trace.png"
+                draw_trace(trace, verdict, str(out))
+                line += f"  trace: {out}"
+            print(line)
         context.close()
 
     web.shutdown()
@@ -195,6 +258,8 @@ def main_cli():
     counts = {v: verdicts.count(v) for v in sorted(set(verdicts))}
     human = verdicts.count("human")
     print(f"\nSUMMARY ({args.profile}): {counts}  bot pass rate (human) = {human}/{len(verdicts)}")
+    if trace_dir:
+        print(f"Trajectory images: {trace_dir}")
 
 
 if __name__ == "__main__":

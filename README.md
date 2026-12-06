@@ -18,34 +18,40 @@ tokens, rate limits and (recommended) a WebAuthn step-up for sensitive actions.
 
 ## How it works
 
+The extension talks to one **gateway** (the main server). The gateway routes
+challenge traffic to the separate game servers (visual, audio) and reports their
+status to the popup. The realtime frame stream goes straight to the visual server.
+
 ```mermaid
 sequenceDiagram
     participant U as User / AI agent
-    participant P as Any web page
     participant C as content.js (extension)
     participant G as Gate (iframe UI)
-    participant S as FastAPI server
-    U->>P: submit a form
-    C->>C: intercept submit, block it
-    C->>G: open the gate overlay
-    G->>S: POST /api/loop/challenge
-    S-->>G: challenge_id + first frame + stream path
-    G->>S: WebSocket /api/loop/stream/{id} (start)
-    S-->>G: ~300 noise frames at 60 fps (the moving circle)
+    participant GW as Gateway (main)
+    participant S as Visual server
+    U->>C: submit a form
+    C->>G: intercept submit, open the gate overlay
+    G->>GW: POST /api/loop/challenge
+    GW->>S: proxy challenge
+    S-->>GW: challenge_id + stream path
+    GW-->>G: challenge + direct stream_url
+    G->>S: WebSocket stream (start) -> ~300 noise frames at 60 fps
     U->>G: follow the circle (mouse) or press the square (keyboard)
-    G->>S: POST /api/loop/verify (samples + context)
-    S->>S: score motion + timing, enforce protocol hygiene
-    S-->>G: verdict + short-lived signed token (if human)
-    G->>C: postMessage (verified / lockout / leave)
-    C->>P: let the form submit (token attached if opted in)
+    G->>GW: POST /api/loop/verify
+    GW->>S: proxy verify (score motion + timing, enforce hygiene)
+    S-->>GW: verdict + signed token (if human)
+    GW-->>G: verdict + token
+    G->>C: let the form submit (token attached if opted in)
 ```
+
+The audio challenge works the same way, proxied by the gateway to the audio server.
 
 Three ways to answer the challenge:
 
 - **Visual (standard):** follow the moving circle with the mouse.
 - **Keyboard (accessible):** press the number (1–9) of the grid square the circle
   jumped into.
-- **Audio:** type the spoken word (dev only; disabled in production).
+- **Audio:** type the spoken word (served by a separate, optional audio server).
 
 On a `human` verdict the server issues a **v2 token** (HMAC-SHA-256, ~120 s,
 single-use, bound to challenge, mode, host and action). A site can verify it with
@@ -55,9 +61,10 @@ single-use, bound to challenge, mode, host and action). A site can verify it wit
 
 | Path | What it is |
 |---|---|
-| `server/` | FastAPI backend: `main.py` (entry + routes), `config.py`, `schemas.py`, `sessions.py`, `stimulus.py` (challenge generation), `scoring.py` (verdict logic), `hardening.py` (security layer: limits, tokens, protocol hygiene) |
-| `extension/` | Chrome MV3 extension: `content.js` (intercepts submits), `gate.js` + `loop_player.js` (challenge UI), `background.js` (server proxy + lockouts), `popup.js`, `managed_schema.json` (admin policy) |
-| `audio_engine/` | Audio challenge: FastAPI router + Octave encode/validate scripts |
+| `gateway/` | Main server the extension talks to: routes to the game servers and reports their status (`/api/servers`) |
+| `server/` | Visual game server (FastAPI): `main.py` (entry + routes), `config.py`, `schemas.py`, `sessions.py`, `stimulus.py` (challenge generation), `scoring.py` (verdict logic), `hardening.py` (security layer: limits, tokens, protocol hygiene) |
+| `extension/` | Chrome MV3 extension: `content.js` (intercepts submits), `gate.js` + `loop_player.js` (challenge UI), `background.js` (gateway proxy + lockouts), `popup.js`, `managed_schema.json` (admin policy) |
+| `audio_engine/` | Audio game server (`audio_server:app`) + Octave encode/validate scripts |
 | `agent_lab/` | Red-team lab: a scripted `framediff` bot and recorded runs |
 | `security-audit/poc/` | Test suite: server property tests, end-to-end extension flow, and the red-team attack harness |
 
@@ -77,29 +84,53 @@ python3 -m venv ../.venv
 ../.venv/bin/playwright install chromium
 ```
 
-## Run the server
+## Run the servers
+
+Three independent servers: the **gateway** (main, port 8080) that the extension talks
+to, and the two **game servers** it routes to — visual (8000) and audio (8001). Run
+each in its own terminal.
+
+Visual game server (port 8000):
 
 ```bash
 cd server
 
-# dev: audio on, verdict shows reasons, new checks log-only
+# dev: verdict shows reasons, new checks log-only
 ../.venv/bin/uvicorn main:app --port 8000
 
-# production: audio off, minimal verdicts, every check enforced (secret required)
+# production: minimal verdicts, every check enforced (secret required)
 BUCLA_SECURITY_PROFILE=production \
 BUCLA_TOKEN_SECRET="$(python3 -c 'import secrets;print(secrets.token_urlsafe(48))')" \
 ../.venv/bin/uvicorn main:app --port 8000
 ```
 
-Check it: <http://127.0.0.1:8000/health>. Flags per profile are documented in
+Audio game server (port 8001, needs Octave):
+
+```bash
+cd audio_engine
+../.venv/bin/uvicorn audio_server:app --port 8001
+```
+
+Gateway / main server (port 8080):
+
+```bash
+cd gateway
+# defaults to the two servers above; override with BUCLA_VISUAL_URL / BUCLA_AUDIO_URL
+../.venv/bin/uvicorn main:app --port 8080
+```
+
+Check them: <http://127.0.0.1:8080/health> (and `/api/servers` for the games'
+status), <http://127.0.0.1:8000/health>, <http://127.0.0.1:8001/health>. Flags per
+profile for the visual server are documented in
 [`server/.env.example`](server/.env.example).
 
 ## Connect the extension to Chrome
 
 1. Go to `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and select the `extension/` folder.
-3. Open the Bucla 2080 popup. Set **Server address** to `http://127.0.0.1:8000`
-   (the default) and keep **Shield** on.
+3. Open the Bucla 2080 popup. Set **Main server (gateway)** to `http://127.0.0.1:8080`
+   (the default) and keep **Shield** on. Under it, the popup lists the gateway and each
+   game server with a green/red status dot, so you can see what is online.
 4. After changing code, press ↻ on the extension card to reload it.
 
 Admins can lock `shieldEnabled`, `apiBase` and lockout-clearing via Chrome policy,
@@ -124,8 +155,14 @@ trigger it — expected with the current design.
 # server properties (22 tests: hygiene, limits, tokens, mode binding)
 .venv/bin/python security-audit/poc/test_server_properties.py
 
+# gateway routing + game-server status reporting
+.venv/bin/python security-audit/poc/test_gateway.py
+
 # full extension flow in headless Chromium (gate -> human -> token -> siteverify)
 .venv/bin/python security-audit/poc/e2e_extension_flow.py
+
+# same flow but routed through the gateway (extension -> gateway -> game servers)
+.venv/bin/python security-audit/poc/e2e_gateway_flow.py
 
 # red-team: run the framediff bot against the real gate on the demo page
 .venv/bin/python security-audit/poc/attack_gate_demo.py --headed

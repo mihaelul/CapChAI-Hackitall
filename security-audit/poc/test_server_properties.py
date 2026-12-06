@@ -13,6 +13,8 @@ from starlette.testclient import TestClient
 
 import main
 import hardening
+sys.path.insert(0, str(REPO / "audio_engine"))
+import audio_server
 from hardening import RateLimiter, SecurityConfig, TokenService, validate_engine, zones_for_target
 
 logging.getLogger("bucla.security").setLevel(logging.WARNING)
@@ -135,7 +137,7 @@ class ProductionProfile(unittest.TestCase):
         new_challenge()
         self.assertNotIn(cid, main.SESSIONS)
 
-    def test_cap_006_audio_disabled_in_production(self):
+    def test_cap_006_audio_not_served_by_loop_server(self):
         self.assertEqual(client.post("/api/audio/challenge").status_code, 404)
         self.assertEqual(client.post("/api/audio/verify", json={"challenge_id": "x", "answer": "y"}).status_code, 404)
 
@@ -231,8 +233,11 @@ class DevProfileKeepsBehaviour(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("curve", r.json())
 
-    def test_audio_still_available_in_dev(self):
-        r = client.post("/api/audio/verify", json={"challenge_id": "missing", "answer": "x"})
+    def test_audio_served_by_its_own_server_not_the_loop_server(self):
+        self.assertEqual(client.post("/api/audio/verify", json={"challenge_id": "m", "answer": "x"}).status_code, 404)
+        audio_client = TestClient(audio_server.app)
+        self.assertEqual(audio_client.get("/health").json()["engine"], "bucla-audio")
+        r = audio_client.post("/api/audio/verify", json={"challenge_id": "missing", "answer": "x"})
         self.assertEqual(r.json()["detail"], "Audio session not found or expired.")
 
     def test_mode_binding_enforced_even_in_dev(self):

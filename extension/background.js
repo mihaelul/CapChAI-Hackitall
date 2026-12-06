@@ -1,5 +1,4 @@
-const DEFAULT_API_BASE = 'http://127.0.0.1:8000';
-const AUDIO_SERVER_OVERRIDE = '';
+const DEFAULT_API_BASE = 'http://127.0.0.1:8080';
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.set({
@@ -29,7 +28,6 @@ function getApiBase() {
 }
 
 async function getAudioBaseUrl() {
-  if (AUDIO_SERVER_OVERRIDE) return AUDIO_SERVER_OVERRIDE.replace(/\/$/, '');
   return getApiBase();
 }
 
@@ -175,7 +173,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const data = await r.json();
-        data.stream_url = base.replace(/^http/, 'ws') + data.stream_path;
+        data.stream_url = data.stream_url || base.replace(/^http/, 'ws') + data.stream_path;
         return data;
       })
       .then((data) => sendResponse({ ok: true, data }))

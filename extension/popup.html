@@ -39,6 +39,12 @@
       padding: 7px 9px; font-size: 12px; outline: none;
     }
     .url-input:focus { border-color: #7c5cd6; }
+    .server-list { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+    .srv { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; }
+    .srv .srv-name { flex: 1; }
+    .srv .srv-url { color: #736d64; font-size: 11px; }
+    .dot.online { background: #3a8f57; }
+    .dot.offline { background: #cc4433; }
     select {
       background: #fff; color: #2d2a26; border: 1px solid #e7e1d6;
       border-radius: 8px; padding: 5px 8px; font-size: 12px;
@@ -84,13 +90,14 @@
     <span>Visual check uses</span>
     <select id="select-mode">
       <option value="standard">Mouse</option>
-      <option value="accessible">Keyboard (SPACE)</option>
+      <option value="accessible">Keyboard (keys 1-9)</option>
     </select>
   </div>
 
   <div class="col">
-    <label for="input-api">Server address</label>
-    <input id="input-api" class="url-input" type="text" placeholder="http://127.0.0.1:8000" />
+    <label for="input-api">Main server (gateway)</label>
+    <input id="input-api" class="url-input" type="text" placeholder="http://127.0.0.1:8080" />
+    <div id="server-list" class="server-list"></div>
   </div>
 
   <div class="stats">
