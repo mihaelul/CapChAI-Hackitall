@@ -91,7 +91,7 @@ async function loadChallenge() {
       },
     });
     startBtn.disabled = false;
-    startBtn.textContent = `Pornește (${Math.round(challenge.frame_count / challenge.fps)}s)`;
+    startBtn.textContent = `Start (${Math.round(challenge.frame_count / challenge.fps)}s)`;
     setState('ready');
   } catch (err) {
     lab.error = `Nu pot lua challenge de la ${API}: ${err.message}`;
@@ -102,7 +102,7 @@ async function loadChallenge() {
 
 async function verify(payload) {
   setState('verifying');
-  $('hint').textContent = 'Serverul evaluează…';
+  $('hint').textContent = 'Server is evaluating…';
   try {
     const r = await fetch(`${API}/api/loop/verify`, {
       method: 'POST',
