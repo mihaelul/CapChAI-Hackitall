@@ -58,7 +58,7 @@ __all__ = [
     "TOTAL_FRAMES",
 ]
 
-app = FastAPI(title="Bucla 2080")
+app = FastAPI(title="CapChAI")
 
 app.add_middleware(
     CORSMiddleware,

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Bucla 2080",
+  "name": "CapChAI",
   "version": "3.0.0",
   "description": "Checks that whoever submits a form is human, using a motion-based test.",
   "permissions": [
@@ -21,7 +21,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Bucla 2080"
+    "default_title": "CapChAI"
   },
   "content_scripts": [
     {

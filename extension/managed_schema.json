@@ -8,7 +8,7 @@
     },
     "apiBase": {
       "title": "Gateway server",
-      "description": "Base URL of the Bucla 2080 gateway. When set, the popup field is locked.",
+      "description": "Base URL of the CapChAI gateway. When set, the popup field is locked.",
       "type": "string"
     },
     "lockSettings": {

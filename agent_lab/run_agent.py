@@ -15,7 +15,7 @@ from harness.trial import run_trial, summarize_run
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run the frame-difference bot against the Bucla 2080 captcha.")
+    parser = argparse.ArgumentParser(description="Run the frame-difference bot against the CapChAI captcha.")
     parser.add_argument("--trials", type=int, default=1)
     parser.add_argument("--duration", type=float, help="captcha length in seconds (default 5); jumps scale with it")
     parser.add_argument("--api", default="http://127.0.0.1:8000")

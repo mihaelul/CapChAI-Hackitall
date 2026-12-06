@@ -17,7 +17,7 @@ GAMES = [
     {"key": "audio", "name": "Audio challenge", "url": AUDIO_URL},
 ]
 
-app = FastAPI(title="Bucla 2080 Gateway")
+app = FastAPI(title="CapChAI Gateway")
 
 app.add_middleware(
     CORSMiddleware,

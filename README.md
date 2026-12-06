@@ -1,4 +1,4 @@
-# CapChAI human check for the agent era
+# CapChAI — human check for the agent era
 
 Built for **HackITall**.
 
@@ -145,7 +145,7 @@ status), <http://127.0.0.1:8000/health>, <http://127.0.0.1:8001/health>.
 
 1. Go to `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and select the `extension/` folder.
-3. Open the Bucla 2080 popup. Set **Main server (gateway)** to `http://127.0.0.1:8080`
+3. Open the CapChAI popup. Set **Main server (gateway)** to `http://127.0.0.1:8080`
    (the default) and keep **Shield** on. Under it, the popup lists the gateway and each
    game server with a green/red status dot, so you can see what is online.
 4. After changing code, press ↻ on the extension card to reload it.

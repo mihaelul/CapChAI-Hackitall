@@ -1,6 +1,6 @@
 # Agent Lab: frame-difference bot
 
-Runs a scripted bot against the Bucla 2080 captcha in Chromium and records the server's verdict, tracking metrics and a video.
+Runs a scripted bot against the CapChAI captcha in Chromium and records the server's verdict, tracking metrics and a video.
 
 The bot reads the canvas pixels every frame, cancels out the background motion, finds the region that moves differently (the circle), and moves the mouse there along a curved, human-like path about 200-300 ms after each jump.
 

@@ -1,4 +1,4 @@
-"""Bucla 2080 — bateria de teste Audio CAPTCHA Anti-AI.
+"""CapChAI — bateria de teste Audio CAPTCHA Anti-AI.
  
 Doua moduri:
   offline (implicit) : codifica FIECARE din cele 5 cuvinte ale tale x N seed-uri cu
