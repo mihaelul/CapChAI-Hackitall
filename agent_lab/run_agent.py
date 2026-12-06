@@ -22,6 +22,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=8765, help="port for the lab page")
     parser.add_argument("--headless", action="store_true", help="run without a window")
     parser.add_argument("--linger", type=float, default=3.0, help="seconds the window stays open at the end")
+    parser.add_argument("--browser", choices=("chromium", "chrome"), default="chromium",
+                        help="chromium: Playwright's bundled build; chrome: the installed Google Chrome")
     args = parser.parse_args()
     args.api = args.api.rstrip("/")
     return args
@@ -42,7 +44,8 @@ def run_trials(args: argparse.Namespace, lab_url: str) -> None:
     records = []
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=args.headless)
+        channel = "chrome" if args.browser == "chrome" else None
+        browser = playwright.chromium.launch(headless=args.headless, channel=channel)
         for i in range(1, args.trials + 1):
             trial_dir = run_dir / f"trial_{i:02d}"
             trial_dir.mkdir(parents=True, exist_ok=True)

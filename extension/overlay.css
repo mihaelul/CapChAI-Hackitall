@@ -429,3 +429,28 @@ body {
   gap: 8px;
   margin-top: 12px;
 }
+
+.bm-zone-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  pointer-events: none;
+}
+
+.bm-zone-grid span {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 4px 6px;
+  border: 1px dashed rgba(246, 241, 231, 0.35);
+  color: rgba(246, 241, 231, 0.85);
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: 0 0 3px #000;
+}
+
+.bm-zone-grid.bm-hidden {
+  display: none;
+}
