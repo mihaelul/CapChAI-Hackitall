@@ -1,8 +1,8 @@
-# Bucla 2080 — human check for the agent era
+# CapChAI human check for the agent era
 
 Built for **HackITall**.
 
-Bucla 2080 is a browser extension plus a local server that checks whether a **real
+CapChAI is a browser extension plus a local server that checks whether a **real
 human**, and not an AI agent driving the browser, is behind a form submission.
 
 Classic CAPTCHAs assume the attacker is a script. Our threat model is different: an
