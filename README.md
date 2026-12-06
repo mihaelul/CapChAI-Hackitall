@@ -65,37 +65,13 @@ gate; everything else goes through the gateway.
 
 ```mermaid
 flowchart LR
-    subgraph Browser["User's Chrome"]
-        PAGE["Web page + form"]
-        subgraph EXT["Bucla 2080 extension"]
-            CS["content.js<br/>intercept submit"]
-            GATE["gate + loop_player<br/>challenge UI (iframe)"]
-            BG["background.js<br/>service worker"]
-            POP["popup<br/>server status"]
-        end
-    end
-
-    subgraph GW["Gateway :8080 — main server"]
-        ROUTE["routes /api/*<br/>/api/servers (status)"]
-    end
-
-    subgraph VIS["Visual game server :8000"]
-        STIM["stimulus<br/>moving circle"]
-        SCORE["scoring<br/>motion + timing"]
-        HARD["hardening<br/>tokens · limits · hygiene"]
-    end
-
-    subgraph AUD["Audio game server :8001"]
-        OCT["Octave<br/>word hidden in noise"]
-    end
-
-    PAGE --> CS --> GATE --> BG
-    BG -->|"challenge / verify"| ROUTE
-    POP -->|"health + status"| ROUTE
-    ROUTE -->|"proxy"| VIS
-    ROUTE -->|"proxy"| AUD
-    GATE <-->|"WebSocket frames (direct)"| VIS
-    VIS -->|"signed token"| ROUTE --> BG --> PAGE
+    EXT["Browser extension"]
+    GW["Gateway · :8080<br/>main server"]
+    VIS["Visual server · :8000<br/>circle challenge"]
+    AUD["Audio server · :8001<br/>audio challenge"]
+    EXT -->|"talks only here"| GW
+    GW -->|"routes to"| VIS
+    GW -->|"routes to"| AUD
 ```
 
 - The extension talks **only to the gateway**; it routes to the game servers and shows their status in the popup.
