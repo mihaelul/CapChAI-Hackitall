@@ -47,7 +47,7 @@ if (reason === 'left') {
       return;
     }
     countdownEl.textContent = format(left);
-    setTimeout(tick, 500);
+    setTimeout(tick, 1);
   };
   tick();
 }

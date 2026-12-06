@@ -106,6 +106,7 @@
       if (!(await isShieldEnabled())) {
         submitVerified(form);
         return;
+        
       }
 
       pendingForm = form;

@@ -96,7 +96,7 @@ function updateModeUI() {
   const texts = {
     standard: ['Follow the circle', "There's a circle hiding in the noise. You'll only spot it while it moves. Keep your cursor on it, and when it jumps, go after it."],
     accessible: ['Press the square it jumps to', "There's a circle hiding in the noise. Each time it jumps somewhere new, press the number (1-9) of the square it landed in. No mouse needed."],
-    audio: ['Have a listen', 'Play the recording and type the word you hear. Replay it as many times as you like.'],
+    audio: ['Have a listen', 'Play the recording and type the loudest word you hear. Replay it as many times as you like.'],
   }[currentMode];
   document.getElementById('bm-step-title').textContent = texts[0];
   document.getElementById('bm-step-text').textContent = texts[1];

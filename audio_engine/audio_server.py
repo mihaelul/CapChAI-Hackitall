@@ -18,16 +18,26 @@ TMP_DIR = BASE_DIR / "tmp_encoded"
 TMP_DIR.mkdir(exist_ok=True)
 
 SECRET_TRANSCRIPTS = {
-    "mesaj_secret.wav": "pahar",
-    "mesaj_secret2.wav": "doza",
-    "mesaj_secret3.wav": "sticla",
-    "mesaj_secret4.wav": "punga",
-    "mesaj_secret5.wav": "clama",
+    "mesaj_secret1.wav": "scaun",
+    "mesaj_secret2.wav": "dulap",
+    "mesaj_secret3.wav": "caiet",
+    "mesaj_secret4.wav": "birou",
+    "mesaj_secret5.wav": "avion",
+    "mesaj_secret6.wav": "borcan",
+    "mesaj_secret7.wav": "tractor",
+    "mesaj_secret8.wav": "telefon",
+    "mesaj_secret9.wav": "monitor",
+    "mesaj_secret10.wav": "canapea",
+    "mesaj_secret11.wav": "robinet",
+    "mesaj_secret12.wav": "semafor",
+    "mesaj_secret13.wav": "buzunar",
+    "mesaj_secret14.wav": "portofel",
+    "mesaj_secret15.wav": "calendar",
 }
 
 AUDIO_SESSIONS: dict = {}
-SESSION_TTL_SEC = 60
-OCTAVE_TIMEOUT_SEC = 30
+SESSION_TTL_SEC = 300
+OCTAVE_TIMEOUT_SEC = 300
 
 
 class AudioVerifyRequest(BaseModel):
