@@ -34,7 +34,7 @@ sequenceDiagram
     S-->>G: ~300 noise frames at 60 fps (the moving circle)
     U->>G: follow the circle (mouse) or press the square (keyboard)
     G->>S: POST /api/loop/verify (samples + context)
-    S->>S: score motion + timing; enforce protocol hygiene
+    S->>S: score motion + timing, enforce protocol hygiene
     S-->>G: verdict + short-lived signed token (if human)
     G->>C: postMessage (verified / lockout / leave)
     C->>P: let the form submit (token attached if opted in)
